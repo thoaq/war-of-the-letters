@@ -6,7 +6,9 @@ Ein Weltraum-Shooter, bei dem du nebenbei schneller tippen lernst. Brennende Met
 
 ## Spielen
 
-`index.html` herunterladen und im Browser öffnen. Keine Installation, keine weiteren Dateien nötig. Du brauchst eine Tastatur (deutsches Layout) und am besten einen Browser mit WebGL2.
+**[Jetzt im Browser spielen](https://thoaq.github.io/war-of-the-letters/)**
+
+Oder `index.html` herunterladen und im Browser öffnen. Keine Installation, keine weiteren Dateien nötig. Du brauchst eine Tastatur (deutsches Layout) und am besten einen Browser mit WebGL2.
 
 ## Regeln
 
@@ -35,3 +37,7 @@ Ein Weltraum-Shooter, bei dem du nebenbei schneller tippen lernst. Brennende Met
 Eine einzige HTML-Datei ohne Bibliotheken. Die 3D-Grafik entsteht in WebGL2-Shadern, ohne WebGL2 gibt es eine einfachere 2D-Darstellung. Soundeffekte und Musik werden beim Laden berechnet. Bestenliste und Einstellungen bleiben im Browser gespeichert.
 
 Tempo, Punkte und Wörter stehen gesammelt am Anfang des Skripts in `index.html`.
+
+## Lizenz
+
+[MIT](LICENSE)
