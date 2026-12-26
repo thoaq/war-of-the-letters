@@ -681,18 +681,19 @@ function chooseChar(){
   return pool[0];
 }
 /* Räumliche Tiefe: z = 0 weit hinten … 1 ganz vorn. Hinten klein und langsam, vorn groß und schnell. */
-const DEPTH={size:[.7,1.28], time:[1.32,.72], grow:.86};    // Größe, Flugdauer, Anfangsgröße beim Näherkommen
+const DEPTH={size:[.68,2.4], time:[1.36,.5], grow:.78, giants:.2};   // Größe und Flugdauer jeweils [hinten, vorn], Anfangsgröße beim Näherkommen, Anteil der Riesen ganz vorn
+const sizeOf=z=>1/lerp(1/DEPTH.size[0],1/DEPTH.size[1],z);  // echte Perspektive: nur die vordersten werden riesig
 const landY=(x,z)=>groundY(x)-10+z*44;                      // hinten am Horizont, vorn näher beim Betrachter
-const sizeAt=m=>m.fallen?1:lerp(...DEPTH.size,m.z)*lerp(DEPTH.grow,1,clamp(m.y/landY(m.x,m.z),0,1));
+const sizeAt=m=>m.fallen?1:sizeOf(m.z)*lerp(DEPTH.grow,1,clamp(m.y/landY(m.x,m.z),0,1));
 const eta=m=>(landY(m.x,m.z)-m.y)/m.vy;                     // Sekunden bis zum Einschlag
 function spawn(ch,dur){
-  const tier=tierOf(ch),mx=Math.min(125,W*.11),z=Math.random(),T=dur*lerp(...DEPTH.time,z),r0=TIERS[tier].r*lerp(...DEPTH.size,z); let best=null,score=-1e9;
+  const tier=tierOf(ch),z=Math.random()<DEPTH.giants?rnd(.86,1):Math.random(),T=dur*lerp(...DEPTH.time,z),r0=TIERS[tier].r*sizeOf(z),y0=-40-r0,mx=Math.max(Math.min(125,W*.11),r0+20); let best=null,score=-1e9;
   for(let i=0;i<14;i++){                                    // Bahn suchen, auf der sich möglichst keine Zeichen verdecken
-    const x=rnd(mx,W-mx),tx=clamp(x+rnd(-150,150),mx,W-mx),vx=(tx-x)/T,vy=(landY(x,z)+70)/T; let gap=400;
-    for(const m of G.meteors){ if(m.locked) continue; const end=Math.min(T,eta(m)); for(let k=0;k<=8;k++){ const t=end*k/8; gap=Math.min(gap,Math.hypot(x+vx*t-m.x-m.vx*t,-70+vy*t-m.y-m.vy*t)-r0-TIERS[m.tier].r*lerp(...DEPTH.size,m.z)); } }
+    const x=rnd(mx,W-mx),tx=clamp(x+rnd(-150,150),mx,W-mx),vx=(tx-x)/T,vy=(landY(x,z)-y0)/T; let gap=400;
+    for(const m of G.meteors){ if(m.locked) continue; const end=Math.min(T,eta(m)); for(let k=0;k<=8;k++){ const t=end*k/8; gap=Math.min(gap,Math.hypot(x+vx*t-m.x-m.vx*t,y0+vy*t-m.y-m.vy*t)-r0-TIERS[m.tier].r*sizeOf(m.z)); } }
     if(gap>score){ score=gap; best={x,vx,vy}; }
   }
-  G.meteors.push({ch,tier,z,s:1,...best,y:-70,rot:rnd(TAU),vr:rnd(-.7,.7),rock:pick(rocks[tier]),seed:rnd(99),em:0});
+  G.meteors.push({ch,tier,z,s:1,...best,y:y0,rot:rnd(TAU),vr:rnd(-.7,.7),rock:pick(rocks[tier]),seed:rnd(99),em:0});
 }
 function keepApart(dt){                                     // kreuzen sich zwei Bahnen doch, weichen die Meteore seitlich aus
   const l=G.meteors; for(let i=0;i<l.length;i++) for(let j=i+1;j<l.length;j++){ const a=l[i],b=l[j]; if(a.fallen||b.fallen) continue;
@@ -807,7 +808,7 @@ function firework(x,y,k,q=1){                              // q: Größe je nach
   if(k>=4) G.later.push({t:.35,f:()=>burst(x,y,70,480*q,'#ffffff',1.3,{...w,shell:true,cols:TIERS.map(t=>t.col),p:{tw:1}})});
 }
 function destroy(o,half){
-  const k=o.tier; firework(o.x,o.y,k,o.s||1);
+  const k=o.tier; firework(o.x,o.y,k,Math.min(1.6,o.s||1));
   if(G.state==='menu') return;
   const p=Math.round(TIERS[k].pts*multi()*(half?.5:1)*(o.i!==undefined?1.5:1)); G.score+=p;
   G.pops.push({x:o.x,y:o.y,s:(o.fallen?'Gerettet! ':'')+'+'+p,l:.9,col:TIERS[k].col});
@@ -816,7 +817,7 @@ function destroy(o,half){
 }
 const craterY=c=>groundY(c.x)+12+c.z*40;
 function damage(n,x,z=.6){
-  const y=landY(x,z)+8,q=lerp(.72,1.25,z); G.lives=Math.max(0,G.lives-n); G.combo=0; G.shake=calm?0:20+n*8;
+  const y=landY(x,z)+8,q=lerp(.68,1.5,z); G.lives=Math.max(0,G.lives-n); G.combo=0; G.shake=calm?0:20+n*8;
   for(let i=0;i<n;i++) G.craters.push({x:clamp(x+(i?rnd(-160,160):0),40,W-40),z:i?rnd(.2,1):z,s:q*rnd(.9,1.08),p:rnd(9),t:G.t}); G.craters.sort((a,b)=>a.z-b.z);
   blast(x,y-15,330*q,'#ff9a4d',1); G.flashes.push({x,y,r:330*q,l:.5,m:.5,col:'#ff9a4d'},{x,y,r:140,l:.25,m:.25,col:'#ffffff'});
   for(let i=0;i<90;i++){ const a=rnd(-Math.PI,0),v=rnd(80,520)*q; P(x,y,Math.cos(a)*v*.7,Math.sin(a)*v,rnd(.6,1.6),pick(['#ffb35c','#ff6a3a','#ffe2a8']),rnd(1.5,3.6),{g:330,d:.9}); }
