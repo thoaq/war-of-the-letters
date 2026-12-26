@@ -17,7 +17,7 @@ Oder `index.html` herunterladen und im Browser öffnen. Keine Installation, kein
 
 ## Regeln
 
-- **Wellen:** Triff die Zeichen in beliebiger Reihenfolge, bevor sie einschlagen. Ein Einschlag kostet ein Leben.
+- **Wellen:** Triff die Zeichen in beliebiger Reihenfolge, bevor sie einschlagen. Ein Einschlag kostet ein Leben. Kleine Meteore sind weit hinten und langsamer, große sind vorn und schneller.
 - **Boss:** Am Ende jeder Welle kommt ein Wort, das du von links nach rechts tippen musst. Bei einem Fehler stürzt der fällige Buchstabe ab. Erwischst du ihn noch, ist das Leben gerettet. Mit steigender Welle folgen mehrere Bosse direkt aufeinander, jeder schneller als der vorige. Schlägt ein Boss ein, kostet das zwei Leben.
 - **Serie:** Fehlerfreie Treffer erhöhen den Multiplikator. Nach 25 Treffern ist die Bombe geladen. Ein Fehler vorher halbiert die Ladung.
 - **Lernen:** Zeichen, die du oft verfehlst, kommen häufiger. Nach jeder Welle siehst du Anschläge pro Minute, Trefferquote und Problemtasten.

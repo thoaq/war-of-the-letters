@@ -475,7 +475,7 @@ void main(){ vec2 d=vec2(p.x-uG.x,uG.y-p.y); float R=uG.z,rr=length(d),dep=R-rr,
   c+=vec3(1.,.68,.3)*step(.72,rn.x)*town*(.35+rn.y)*smoothstep(.95,.45,sun)*1.25*smoothstep(3.,14.,dep)*exp(-dot(fract(k)-.5,fract(k)-.5)*5.);
   float rim=exp(-dep/15.); c=mix(c,air*sun,rim*.62)+air*exp(-dep/60.)*.2*sun+vec3(1.,.62,.32)*dawn*(exp(-dep/20.)*.7+exp(-dep/90.)*.12);
   float A=clamp(dep*uRes.y/900.+.5,0.,1.); O=vec4(c,1.)*A+vec4(air*.85*sun,.5)*(1.-A); }`,
-meteor:`uniform vec2 uX; uniform float uR,uL,uSeed,uRot,uHeat,uDim; uniform vec3 uCol; 
+meteor:`uniform vec2 uX; uniform float uR,uL,uSeed,uRot,uHeat,uDim,uHaze; uniform vec3 uCol; 
 float hr(vec3 q){ float c=n3(q*2.2+uSeed*3.); return fbm3(q*1.7+uSeed)*1.1-smoothstep(.62,.8,c)*.28; }
 void main(){ vec2 N=vec2(-uX.y,uX.x); float a=dot(p,uX),b=dot(p,N),r=length(p),b0=b,g=34./uR,t=uT+uSeed,s=clamp(a/uL,0.,1.);
   b+=(fbm(vec2(a*.014*g-t*2.4,uSeed*7.+b*.012))-.48)*uR*2.6*smoothstep(0.,.6,s);
@@ -491,7 +491,7 @@ void main(){ vec2 N=vec2(-uX.y,uX.x); float a=dot(p,uX),b=dot(p,N),r=length(p),b
     vec3 col=mix(vec3(.13,.10,.09),vec3(.42,.35,.30),smoothstep(.25,.75,h))*(key*1.25+.10)+vec3(1.,.42,.1)*back*.6*smoothstep(.25,1.,d)+mix(vec3(1.,.4,.08),uCol,.6)*fr*.75;
     float cr=smoothstep(.055,0.,abs(n3(Q*2.4+uSeed*5.)-.5))*smoothstep(.35,.6,n3(Q*1.3+uSeed)); col+=mix(vec3(1.,.35,.05),uCol,.55)*cr*(.75+.35*sin(uT*4.+uSeed));
     col*=mix(.42,1.,smoothstep(.25,.85,d)); float A=smoothstep(1.,1.-2.2/uR,d); c=mix(c,col+c*.12,A); al=mix(al,1.,A); }
-  O=vec4(c,al)*uDim; }`,
+  c=mix(c,c*vec3(.52,.58,.78)+vec3(.02,.035,.08)*al,uHaze); O=vec4(c,al)*uDim; }`,
 blast:`uniform float uR,uL,uSeed; uniform vec3 uCol;
 void main(){ float l=uL,r=length(p)/uR,a=atan(p.y,p.x); vec2 k=p/uR*2.6; float e=1.-pow(1.-l,3.), n=fbm(k*(1.9-e*1.)+uSeed*9.+vec2(0.,l*.8));
   float f=clamp(1.15-r/(.18+.62*e)*1.05+(n-.48)*2.6-l*l*1.5,0.,1.)*(1.-l*l); float R=.2+.75*e, ring=exp(-pow((r-R)/.03,2.))*pow(1.-l,2.)*.55;
@@ -626,7 +626,7 @@ void main(){ vec2 q=p; float d=dd(q); vec4 o=vec4(0); vec3 hot=vec3(1.,.4,.08);
   function use(k){ cur=prog[k]; gl.useProgram(cur.P); const u=cur.u; gl.uniform1i(u.uN,0); gl.uniform1f(u.uT,G.t%4000); gl.uniform2f(u.uRes,W,H); gl.uniform2f(u.uOff,ox,oy); }
   const f=(n,...v)=>{ const l=cur.u[n]; if(l) gl['uniform'+v.length+'f'](l,...v); };
   function quad(x,y,b,ax=1,ay=0){ f('uC',x,y); f('uX',ax,ay); f('uB',...b); gl.drawArrays(gl.TRIANGLE_STRIP,0,4); }
-  function meteor(m,dx,dy,r,L,heat=0,dim=1){ f('uR',r); f('uL',L); f('uSeed',m.seed%37); f('uRot',m.rot||0); f('uHeat',heat); f('uDim',dim); f('uCol',...rgb(TIERS[m.tier].col)); quad(m.x,m.y,[-1.9*r,-2.1*r,L,2.1*r],dx,dy); }
+  function meteor(m,dx,dy,r,L,heat=0,dim=1){ f('uHaze',m.z===undefined||m.fallen?0:clamp(1-m.z*1.5,0,1)*.8); f('uR',r); f('uL',L); f('uSeed',m.seed%37); f('uRot',m.rot||0); f('uHeat',heat); f('uDim',dim); f('uCol',...rgb(TIERS[m.tier].col)); quad(m.x,m.y,[-1.9*r,-2.1*r,L,2.1*r],dx,dy); }
   function draw(dt){
     const target=PAL[G.state==='menu'?(Math.floor(G.t/14)%5):stageOf(Math.max(1,G.wave))]; if(!pal) pal=JSON.parse(JSON.stringify(target)); for(let i=0;i<2;i++) for(let j=0;j<3;j++) pal[i][j]+=(target[i][j]-pal[i][j])*Math.min(1,dt*.8);
     scroll+=dt*4*(1+(G.warp-1)*1.5); ox=oy=0; if(G.shake>.4&&!calm){ ox=rnd(-1,1)*G.shake; oy=rnd(-1,1)*G.shake; }
@@ -635,11 +635,13 @@ void main(){ vec2 q=p; float d=dd(q); vec4 o=vec4(0); vec3 hot=vec3(1.,.4,.08);
     gl.bindVertexArray(vaoS); use('star'); const n=Math.min(1200,stars.length); for(let i=0;i<n;i++){ const s=stars[i],c=rgb(s.c); starData.set([s.x,s.y,s.z,(G.warp-1)*(1+s.z*13),c[0],c[1],c[2],s.p],i*8); }
     gl.bindBuffer(gl.ARRAY_BUFFER,starBuf); gl.bufferSubData(gl.ARRAY_BUFFER,0,starData,0,n*8); gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,n);
     gl.bindVertexArray(vaoQ); use('planet'); f('uG',W/2,CY,R); { const y=H-300; quad(0,0,[-30,y,W+30,H+40]); }
-    use('crater'); for(const c of G.craters){ const S=66*c.s,a=(c.x-W/2)/R; f('uS',S); f('uSeed',c.p); f('uAge',Math.min(1,(G.t-c.t)*4)); quad(c.x,groundY(c.x)+25*c.s,[-1.4*S,-2*S,1.4*S,.95*S],Math.cos(a),Math.sin(a)); }
+    use('crater'); for(const c of G.craters){ const S=66*c.s,a=(c.x-W/2)/R; f('uS',S); f('uSeed',c.p); f('uAge',Math.min(1,(G.t-c.t)*4)); quad(c.x,craterY(c)+10*c.s,[-1.4*S,-2*S,1.4*S,.95*S],Math.cos(a),Math.sin(a)); }
+    const flying=[...G.meteors].sort(byDepth), draw1=m=>{ const l=Math.hypot(m.vx,m.vy)||1,T=TIERS[m.tier]; meteor(m,-m.vx/l,-m.vy/l,T.r*m.s,(T.tail*(m.fallen?1.5:1.25)+30)*m.s,m.fallen?1:0); };
+    use('meteor'); for(const m of flying) if(m.z<.45&&!m.fallen) draw1(m);
     use('cannon'); f('uS',CS); f('uAim',-G.aimS); f('uRec',G.recoil*G.recoil); f('uJam',G.jam>0?1:0); quad(W/2,groundY(W/2)+7,[-2.4*CS,-2.4*CS,2.4*CS,.55*CS]);
     if(G.boss&&!G.boss.dead){ const b=G.boss,nn=b.cells.length,cw=Math.min(70,(W-150)/nn),w=nn*cw/2+44; use('boss'); f('uW',w); f('uCell',nn*cw/2); f('uHurt',b.hurt);
       gl.uniform2fv(cur.u.uP,[-w-46,2,-w+2,-56,-w*.55,-68,-78,-74,-54,-98,54,-98,78,-74,w*.55,-68,w-2,-56,w+46,2,w+6,48,-w-6,48]); quad(b.x+(b.hurt>0?rnd(-5,5)*b.hurt:0),b.y,[-w-90,-240,w+90,105]); }
-    use('meteor'); for(const m of [...G.meteors].sort((a,b)=>a.y-b.y)){ const l=Math.hypot(m.vx,m.vy)||1,T=TIERS[m.tier]; meteor(m,-m.vx/l,-m.vy/l,T.r,T.tail*(m.fallen?1.5:1.25)+30,m.fallen?1:0); }
+    use('meteor'); for(const m of flying) if(m.z>=.45||m.fallen) draw1(m);
     if(G.nm) for(const c of G.nm) if(c.ch!==' '){ if(c.fly) meteor(c,c.dx,c.dy,31,230,1); else meteor(c,0,-1,33,88,-.3); }
     if(G.state==='menu') logo();
     use('blast'); for(const b of G.blasts){ f('uR',b.r); f('uL',1-b.l/b.m); f('uSeed',b.seed); f('uCol',...rgb(b.col)); quad(b.x,b.y,[-b.r,-b.r,b.r,b.r]); }
@@ -661,6 +663,7 @@ const bossCount=()=>bossMode()?Math.min(8,3+Math.floor((round()-1)/2)):Math.min(
 const themeOf=()=>bossMode()?(round()<3?1:round()<6?2:3):G.wave<4?0:G.wave<8?1:G.wave<13?2:3;
 const stageOf=w=>Math.min(4,Math.floor((w-1)/G.diff.every));
 const CS=66, MUZZLE=108;                                  // Kanone: Maßstab und Rohrlänge
+const byDepth=(a,b)=>(a.fallen?2:a.z)-(b.fallen?2:b.z);
 const cannon=()=>({x:W/2,y:groundY(W/2)-33});
 
 function basePool(w){ // Kleinbuchstaben, im Tippkurs schrittweise
@@ -677,11 +680,24 @@ function chooseChar(){
   let r=rnd(w.reduce((a,b)=>a+b,0)); for(let i=0;i<pool.length;i++) if((r-=w[i])<=0) return pool[i];
   return pool[0];
 }
+/* Räumliche Tiefe: z = 0 weit hinten … 1 ganz vorn. Hinten klein und langsam, vorn groß und schnell. */
+const DEPTH={size:[.7,1.28], time:[1.32,.72], grow:.86};    // Größe, Flugdauer, Anfangsgröße beim Näherkommen
+const landY=(x,z)=>groundY(x)-10+z*44;                      // hinten am Horizont, vorn näher beim Betrachter
+const sizeAt=m=>m.fallen?1:lerp(...DEPTH.size,m.z)*lerp(DEPTH.grow,1,clamp(m.y/landY(m.x,m.z),0,1));
+const eta=m=>(landY(m.x,m.z)-m.y)/m.vy;                     // Sekunden bis zum Einschlag
 function spawn(ch,dur){
-  let x=0,best=-1; const mx=Math.min(120,W*.1);
-  for(let i=0;i<9;i++){ const c=rnd(mx,W-mx); let d=1e9; for(const m of G.meteors) if(m.y<240) d=Math.min(d,Math.abs(m.x-c)+Math.max(0,m.y)*.35); if(d>best){best=d;x=c;} }
-  const tier=tierOf(ch), dist=groundY(x)+60, vy=dist/dur, tx=clamp(x+rnd(-170,170),mx,W-mx);
-  G.meteors.push({ch,tier,x,y:-60,vx:(tx-x)/dur,vy,rot:rnd(TAU),vr:rnd(-.7,.7),rock:pick(rocks[tier]),seed:rnd(99),em:0});
+  const tier=tierOf(ch),mx=Math.min(125,W*.11),z=Math.random(),T=dur*lerp(...DEPTH.time,z),r0=TIERS[tier].r*lerp(...DEPTH.size,z); let best=null,score=-1e9;
+  for(let i=0;i<14;i++){                                    // Bahn suchen, auf der sich möglichst keine Zeichen verdecken
+    const x=rnd(mx,W-mx),tx=clamp(x+rnd(-150,150),mx,W-mx),vx=(tx-x)/T,vy=(landY(x,z)+70)/T; let gap=400;
+    for(const m of G.meteors){ if(m.locked) continue; const end=Math.min(T,eta(m)); for(let k=0;k<=8;k++){ const t=end*k/8; gap=Math.min(gap,Math.hypot(x+vx*t-m.x-m.vx*t,-70+vy*t-m.y-m.vy*t)-r0-TIERS[m.tier].r*lerp(...DEPTH.size,m.z)); } }
+    if(gap>score){ score=gap; best={x,vx,vy}; }
+  }
+  G.meteors.push({ch,tier,z,s:1,...best,y:-70,rot:rnd(TAU),vr:rnd(-.7,.7),rock:pick(rocks[tier]),seed:rnd(99),em:0});
+}
+function keepApart(dt){                                     // kreuzen sich zwei Bahnen doch, weichen die Meteore seitlich aus
+  const l=G.meteors; for(let i=0;i<l.length;i++) for(let j=i+1;j<l.length;j++){ const a=l[i],b=l[j]; if(a.fallen||b.fallen) continue;
+    const need=(TIERS[a.tier].r*a.s+TIERS[b.tier].r*b.s)*1.12,dx=b.x-a.x,dy=b.y-a.y; if(Math.abs(dy)>need||dx*dx+dy*dy>need*need*1.3) continue;
+    const want=Math.sqrt(Math.max(0,need*need*1.3-dy*dy))-Math.abs(dx),v=Math.min(want*.5,130*dt)*(dx<0?-1:1); a.x=clamp(a.x-v,45,W-45); b.x=clamp(b.x+v,45,W-45); }
 }
 function startGame(di){
   Snd.start(); Snd.play('ui'); G.diff=DIFFS[di]; store.set('diff',di);
@@ -729,7 +745,7 @@ function bossDone(){                                       // nächster Boss der
 }
 
 /* ---------- Eingabe ---------- */
-function target(ch){ let m=null; for(const o of G.meteors) if(o.ch===ch&&!o.locked&&o.y>-18&&(!m||o.y>m.y)) m=o; return m; }
+function target(ch){ let m=null; for(const o of G.meteors) if(o.ch===ch&&!o.locked&&o.y>-18&&(!m||eta(o)<eta(m))) m=o; return m; }   // gleiches Zeichen mehrfach: das zuerst einschlagende
 function press(ch){
   if(G.state!=='play'||(G.phase!=='wave'&&!bossOpen())||G.jam>0) return;
   const m=target(ch); if(m) return fire(m);
@@ -740,7 +756,7 @@ function press(ch){
 function fire(o){
   o.locked=true; const c=cannon(); G.aim=Math.atan2(o.y-c.y,o.x-c.x); G.recoil=1;
   const sx=c.x+Math.cos(G.aim)*MUZZLE, sy=c.y+Math.sin(G.aim)*MUZZLE*.95, dist=Math.hypot(o.x-sx,o.y-sy);
-  G.bullets.push({sx,sy,x:sx,y:sy,o,t:0,T:clamp(dist/1700,.09,.42),col:TIERS[o.tier].col});
+  G.bullets.push({sx,sy,x:sx,y:sy,o,t:0,T:clamp(dist/1700*(o.z===undefined||o.fallen?1:lerp(1.2,.9,o.z)),.09,.45),col:TIERS[o.tier].col});
   G.flashes.push({x:sx,y:sy,r:70,l:.12,m:.12,col:'#ffffff'});
   if(G.state!=='play') return;
   G.combo++; for(const s of [G.ws,G.gs]){ s.hits++; s.best=Math.max(s.best,G.combo); }
@@ -758,7 +774,7 @@ function wrong(ch,cell){
   if(near){ G.hint={t:1.2,s:near.ch===near.ch.toUpperCase()?'mit Umschalttaste':'ohne Umschalttaste'}; if(!cell) miss(near.ch); }
   if(cell){                                               // Buchstabe bricht ab, kann aber noch gerettet werden
     miss(cell.ch); cell.gone=true; b.idx++; b.grace=b.t+.35; b.hurt=1;
-    G.meteors.push({ch:cell.ch,tier:cell.tier,x:cell.x,y:cell.y,vx:0,vy:(groundY(cell.x)-cell.y)/G.diff.rescue,rot:0,vr:1.5,rock:pick(rocks[cell.tier]),seed:rnd(99),em:0,fallen:true});
+    G.meteors.push({ch:cell.ch,tier:cell.tier,x:cell.x,y:cell.y,z:.6,s:1,vx:0,vy:(landY(cell.x,.6)-cell.y)/G.diff.rescue,rot:0,vr:1.5,rock:pick(rocks[cell.tier]),seed:rnd(99),em:0,fallen:true});
     burst(cell.x,cell.y,18,170,'#ff7a45',.6); Snd.play('snap',{x:cell.x});
   }else{
     G.jam=JAM; const c=cannon(); burst(c.x+Math.cos(G.aim)*90,c.y+Math.sin(G.aim)*90,12,150,'#ff7a45',.4); Snd.play('jam');
@@ -780,29 +796,30 @@ function P(x,y,vx,vy,l,col,s,o){ if(G.parts.length<2800) G.parts.push(Object.ass
 function burst(x,y,n,sp,col,life,o={}){ for(let i=0;i<n;i++){ const a=rnd(TAU),v=sp*(o.shell?rnd(.82,1.05):Math.sqrt(Math.random())); P(x,y,Math.cos(a)*v,Math.sin(a)*v,life*rnd(.7,1.15),o.cols?pick(o.cols):col,rnd(1.4,2.8)*(o.size||1),o.p); } }
 function ringBurst(x,y,n,sp,col,life){ const tilt=rnd(TAU),k=rnd(.3,.6); for(let i=0;i<n;i++){ const a=i/n*TAU,u=Math.cos(a)*sp,v=Math.sin(a)*sp*k; P(x,y,u*Math.cos(tilt)-v*Math.sin(tilt),u*Math.sin(tilt)+v*Math.cos(tilt),life,col,2.4,{g:25}); } }
 function blast(x,y,r,col,l=.6){ G.blasts.push({x,y,r,col,l,m:l,seed:rnd(9)}); }
-function firework(x,y,k){
-  const T=TIERS[k]; blast(x,y,105+k*32,T.col,.5+k*.08);
-  G.flashes.push({x,y,r:110+k*55,l:.28,m:.28,col:T.col},{x,y,r:50+k*22,l:.16,m:.16,col:'#ffffff'});
-  burst(x,y,[26,44,64,84,110][k],[250,350,450,560,650][k],T.col,.75+k*.17,{shell:k>0});
-  burst(x,y,10+k*9,140+k*45,T.alt,.6+k*.1);
-  if(k>=1) ringBurst(x,y,26+k*8,360+k*70,'#ffffff',.6+k*.08);
-  if(k>=2) for(let i=0;i<k+1;i++) G.later.push({t:.22+i*.08,f:()=>{ const a=rnd(TAU),r=rnd(70,110+k*20),u=x+Math.cos(a)*r,v=y+Math.sin(a)*r; G.flashes.push({x:u,y:v,r:70,l:.2,m:.2,col:T.alt}); burst(u,v,20+k*4,190,pick([T.col,T.alt]),.7,{shell:true}); }});
-  if(k>=3) burst(x,y,46,330,'#ffd98a',1.8,{shell:true,p:{g:130,d:1.5,tw:1}});
-  if(k>=4) G.later.push({t:.35,f:()=>burst(x,y,70,480,'#ffffff',1.3,{shell:true,cols:TIERS.map(t=>t.col),p:{tw:1}})});
+function firework(x,y,k,q=1){                              // q: Größe je nach Entfernung
+  const T=TIERS[k],w={size:Math.sqrt(q)}; blast(x,y,(105+k*32)*q,T.col,.5+k*.08);
+  G.flashes.push({x,y,r:(110+k*55)*q,l:.28,m:.28,col:T.col},{x,y,r:(50+k*22)*q,l:.16,m:.16,col:'#ffffff'});
+  burst(x,y,[26,44,64,84,110][k],[250,350,450,560,650][k]*q,T.col,.75+k*.17,{...w,shell:k>0});
+  burst(x,y,10+k*9,(140+k*45)*q,T.alt,.6+k*.1,w);
+  if(k>=1) ringBurst(x,y,26+k*8,(360+k*70)*q,'#ffffff',.6+k*.08);
+  if(k>=2) for(let i=0;i<k+1;i++) G.later.push({t:.22+i*.08,f:()=>{ const a=rnd(TAU),r=rnd(70,110+k*20)*q,u=x+Math.cos(a)*r,v=y+Math.sin(a)*r; G.flashes.push({x:u,y:v,r:70*q,l:.2,m:.2,col:T.alt}); burst(u,v,20+k*4,190*q,pick([T.col,T.alt]),.7,{...w,shell:true}); }});
+  if(k>=3) burst(x,y,46,330*q,'#ffd98a',1.8,{...w,shell:true,p:{g:130*q,d:1.5,tw:1}});
+  if(k>=4) G.later.push({t:.35,f:()=>burst(x,y,70,480*q,'#ffffff',1.3,{...w,shell:true,cols:TIERS.map(t=>t.col),p:{tw:1}})});
 }
 function destroy(o,half){
-  const k=o.tier; firework(o.x,o.y,k);
+  const k=o.tier; firework(o.x,o.y,k,o.s||1);
   if(G.state==='menu') return;
   const p=Math.round(TIERS[k].pts*multi()*(half?.5:1)*(o.i!==undefined?1.5:1)); G.score+=p;
   G.pops.push({x:o.x,y:o.y,s:(o.fallen?'Gerettet! ':'')+'+'+p,l:.9,col:TIERS[k].col});
-  Snd.play('boom'+k,{x:o.x,rate:rnd(.92,1.1),vol:.75});
+  Snd.play('boom'+k,{x:o.x,rate:rnd(.92,1.1)/Math.pow(o.s||1,.25),vol:.75*clamp(o.s||1,.7,1.15)});   // ferne Treffer klingen leiser und heller
   const sc=[0,3,5,7,10,12,15,17,19,22,24]; Snd.play('pluck',{x:o.x,rate:2**((sc[Math.min(sc.length-1,Math.floor(G.combo/3)%11)]-5)/12),vol:.4});
 }
-function damage(n,x){
-  const y=groundY(x); G.lives=Math.max(0,G.lives-n); G.combo=0; G.shake=calm?0:20+n*8;
-  for(let i=0;i<n;i++) G.craters.push({x:clamp(x+(i?rnd(-160,160):0),40,W-40),s:rnd(.85,1.25),p:rnd(9),t:G.t});
-  blast(x,y-15,330,'#ff9a4d',1); G.flashes.push({x,y,r:330,l:.5,m:.5,col:'#ff9a4d'},{x,y,r:140,l:.25,m:.25,col:'#ffffff'});
-  for(let i=0;i<90;i++){ const a=rnd(-Math.PI,0),v=rnd(80,520); P(x,y,Math.cos(a)*v*.7,Math.sin(a)*v,rnd(.6,1.6),pick(['#ffb35c','#ff6a3a','#ffe2a8']),rnd(1.5,3.6),{g:330,d:.9}); }
+const craterY=c=>groundY(c.x)+12+c.z*40;
+function damage(n,x,z=.6){
+  const y=landY(x,z)+8,q=lerp(.72,1.25,z); G.lives=Math.max(0,G.lives-n); G.combo=0; G.shake=calm?0:20+n*8;
+  for(let i=0;i<n;i++) G.craters.push({x:clamp(x+(i?rnd(-160,160):0),40,W-40),z:i?rnd(.2,1):z,s:q*rnd(.9,1.08),p:rnd(9),t:G.t}); G.craters.sort((a,b)=>a.z-b.z);
+  blast(x,y-15,330*q,'#ff9a4d',1); G.flashes.push({x,y,r:330*q,l:.5,m:.5,col:'#ff9a4d'},{x,y,r:140,l:.25,m:.25,col:'#ffffff'});
+  for(let i=0;i<90;i++){ const a=rnd(-Math.PI,0),v=rnd(80,520)*q; P(x,y,Math.cos(a)*v*.7,Math.sin(a)*v,rnd(.6,1.6),pick(['#ffb35c','#ff6a3a','#ffe2a8']),rnd(1.5,3.6),{g:330,d:.9}); }
   Snd.play('impact',{x});
   if(!G.lives) gameOver();
 }
@@ -817,11 +834,12 @@ function update(dt){
 
   if(G.state==='menu') demo(dt); else if(G.state==='play') flow(dt);
 
+  keepApart(dt);
   for(const m of G.meteors){
-    const k=m.doom!==undefined?.5:m.locked?.3:1; m.x+=m.vx*dt*k; m.y+=m.vy*dt*k; m.rot+=m.vr*dt;
-    if((m.em-=dt)<0){ m.em=.09/(1+m.tier*.8); const a=Math.atan2(m.vy,m.vx); P(m.x-Math.cos(a)*26+rnd(-14,14),m.y-Math.sin(a)*26,-m.vx*.1+rnd(-14,14),-rnd(20,60),rnd(.4,.8+m.tier*.18),Math.random()<.65?pick(['#ff9a3d','#ffd27a','#ff6a2a']):TIERS[m.tier].col,rnd(1.2,2.6),{g:-15}); }
-    const gy=groundY(m.x)-12;
-    if(m.y>gy){ if(m.locked) m.y=gy; else if(G.state==='play'||G.state==='over'){ m.dead=true; if(G.state==='play'){ miss(m.ch); damage(1,m.x); } } else m.dead=true; }
+    m.s=sizeAt(m); const k=m.doom!==undefined?.5:m.locked?.3:1; m.x+=m.vx*dt*k; m.y+=m.vy*dt*k; m.rot+=m.vr*dt;
+    if((m.em-=dt)<0){ m.em=.09/(1+m.tier*.8); const a=Math.atan2(m.vy,m.vx); P(m.x-Math.cos(a)*26*m.s+rnd(-14,14)*m.s,m.y-Math.sin(a)*26*m.s,-m.vx*.1+rnd(-14,14),-rnd(20,60),rnd(.4,.8+m.tier*.18),Math.random()<.65?pick(['#ff9a3d','#ffd27a','#ff6a2a']):TIERS[m.tier].col,rnd(1.2,2.6)*m.s,{g:-15}); }
+    const gy=landY(m.x,m.z);
+    if(m.y>gy){ if(m.locked) m.y=gy; else if(G.state==='play'||G.state==='over'){ m.dead=true; if(G.state==='play'){ miss(m.ch); damage(1,m.x,m.z); } } else m.dead=true; }
     if(m.doom!==undefined&&(m.doom-=dt)<=0){ m.dead=true; destroy(m,true); }
   }
   for(const b of G.bullets){ b.t+=dt; const p=Math.min(1,b.t/b.T); b.x=lerp(b.sx,b.o.x,p); b.y=lerp(b.sy,b.o.y,p); if(p>=1){ b.dead=true; if(b.o.i!==undefined) b.o.gone=true; else b.o.dead=true; destroy(b.o); } }
@@ -836,7 +854,7 @@ function update(dt){
   if(G.state==='name') nameTick(dt);
   for(const p of G.pops){ p.l-=dt; p.y-=46*dt; } G.pops=G.pops.filter(p=>p.l>0);
   for(const r of G.rings){ if(r.wait>0) r.wait-=dt; else r.r+=1700*dt; } G.rings=G.rings.filter(r=>r.r<W*1.2);
-  for(const c of G.craters) if(Math.random()<dt*9){ const y=groundY(c.x); P(c.x+rnd(-20,20)*c.s,y+8,rnd(-8,8),-rnd(25,75),rnd(.5,1.2),pick(['#ff7a35','#ffb35c','#ff5a2a']),rnd(1.2,2.6),{g:-20,d:.6}); }
+  for(const c of G.craters) if(Math.random()<dt*9){ const y=craterY(c); P(c.x+rnd(-20,20)*c.s,y-6,rnd(-8,8),-rnd(25,75),rnd(.5,1.2),pick(['#ff7a35','#ffb35c','#ff5a2a']),rnd(1.2,2.6),{g:-20,d:.6}); }
 }
 function demo(dt){                                         // Vorführung hinter dem Menü
   if((G.demoT-=dt)<0){ G.demoT=rnd(.7,1.4); const k=Math.random()*4|0; spawn(pick(POOLS[k]),11); const m=G.meteors[G.meteors.length-1],e=Math.max(60,W*.15); m.x=rnd(45,e); m.vx=rnd(-3,3); if(Math.random()<.5) m.x=W-m.x; m.goal=rnd(.3,.75)*H; }
@@ -852,7 +870,7 @@ function flow(dt){
     if(G.spawned<G.count&&(G.spawnT-=dt)<=0){
       const p=G.spawned/G.count; G.spawned++;                // gegen Ende der Welle immer dichter
       G.spawnT=Math.max(.24,D.gap*.955**w*fresh*lerp(1.3,.62,p))*rnd(.75,1.25);
-      spawn(chooseChar(),Math.max(4.2,D.fall*.972**w*fresh)*rnd(.88,1.14));
+      spawn(chooseChar(),Math.max(4.4,D.fall*.972**w*fresh)*rnd(.88,1.14));
     }
     if(G.spawned>=G.count&&!G.meteors.length&&!G.bullets.length) startBoss();
   }
@@ -877,7 +895,7 @@ function flow(dt){
 function endWave(){
   Snd.tension(0);
   G.boss=null; G.phase='clear'; G.timer=2.1; Snd.play('clear',{delay:.6}); store.set('weak',G.weak); G.healed=false;
-  if((bossMode()?round()%3:G.wave%5)===0&&G.lives<G.diff.lives){ G.lives++; G.craters.shift(); G.healed=true; Snd.play('life',{delay:1.4}); }
+  if((bossMode()?round()%3:G.wave%5)===0&&G.lives<G.diff.lives){ G.lives++; G.craters.splice(G.craters.reduce((b,c,i,a)=>c.t<a[b].t?i:b,0),1); G.healed=true; Snd.play('life',{delay:1.4}); }
 }
 
 /* ============================================================
@@ -893,7 +911,7 @@ function glyph(ch,x,y,size,col,free){                      // immer oben, mit du
 const tint={}; function pale(col){ if(tint[col]) return tint[col]; const n=parseInt(col.slice(1),16),f=v=>Math.round(lerp(v,255,.55)); return tint[col]=`rgb(${f(n>>16)},${f(n>>8&255)},${f(n&255)})`; }
 
 function drawTrail(m){
-  const T=TIERS[m.tier],a=Math.atan2(-m.vy,-m.vx),r=T.r*(m.fallen?1.1:1),L=T.tail*(m.fallen?1.6:1)*(.94+.06*Math.sin(G.t*17+m.seed));
+  const T=TIERS[m.tier],a=Math.atan2(-m.vy,-m.vx),r=T.r*m.s*(m.fallen?1.1:1),L=T.tail*m.s*(m.fallen?1.6:1)*(.94+.06*Math.sin(G.t*17+m.seed));
   ctx.save(); ctx.translate(m.x,m.y); ctx.rotate(a);
   for(const [w,l,c0,al] of [[1,1,m.fallen?'#ff7a45':T.col,.62],[.62,.66,T.alt,.5],[.36,.4,'#ffffff',.6]]){
     const g=ctx.createLinearGradient(0,0,L*l+r,0); g.addColorStop(0,c0); g.addColorStop(.35,c0+'88'); g.addColorStop(1,c0+'00');
@@ -905,11 +923,11 @@ function drawTrail(m){
 // stanzt Funken vor dem Gestein weg, damit das Zeichen frei bleibt
 function punch(x,y,r){ ctx.globalCompositeOperation='destination-out'; const g=ctx.createRadialGradient(x,y,r*.7,x,y,r*1.15); g.addColorStop(0,'#000'); g.addColorStop(1,'#0000'); ctx.globalAlpha=1; ctx.fillStyle=g; ctx.beginPath(); ctx.arc(x,y,r*1.2,0,TAU); ctx.fill(); ctx.globalCompositeOperation='source-over'; }
 function drawMeteor(m){
-  const T=TIERS[m.tier],r=T.r;
+  const T=TIERS[m.tier],r=T.r*m.s;
   if(GLX.ok) punch(m.x,m.y,r); else{ ctx.globalAlpha=1; ctx.save(); ctx.translate(m.x,m.y); ctx.rotate(m.rot); ctx.drawImage(m.rock,-r*1.18,-r*1.18,r*2.36,r*2.36); ctx.restore(); }
   if(m.fallen){ ctx.strokeStyle='#ff7a45'; ctx.lineWidth=4; ctx.globalAlpha=.5+.5*Math.sin(G.t*18); ctx.beginPath(); ctx.arc(m.x,m.y,r+13,0,TAU); ctx.stroke(); }
-  ctx.globalAlpha=m.locked?.55:1; glyph(m.ch,m.x,m.y,T.font,pale(T.col),true);
-  if(m.tier===2){ ctx.fillStyle=T.col; ctx.beginPath(); const x=m.x+r*.95,y=m.y-r*.95; ctx.moveTo(x,y-9); ctx.lineTo(x+9,y+3); ctx.lineTo(x-9,y+3); ctx.fill(); }
+  ctx.globalAlpha=m.locked?.55:1; glyph(m.ch,m.x,m.y,T.font*m.s,pale(T.col),true);
+  if(m.tier===2){ ctx.fillStyle=T.col; ctx.beginPath(); const x=m.x+r*.95,y=m.y-r*.95; const q=m.s; ctx.moveTo(x,y-9*q); ctx.lineTo(x+9*q,y+3*q); ctx.lineTo(x-9*q,y+3*q); ctx.fill(); }
   ctx.globalAlpha=1;
 }
 function drawBoss(b){
@@ -968,7 +986,7 @@ function draw(){
   if(G.shake>.4&&!calm) ctx.translate(rnd(-1,1)*G.shake,rnd(-1,1)*G.shake);
   for(const s of stars){ const r=.6+s.z*1.9; ctx.globalAlpha=(.28+s.z*.6)*(.8+.2*Math.sin(G.t*2.5+s.p)); ctx.fillStyle=s.c; ctx.fillRect(s.x,s.y,r,r+s.z*1.5*G.warp+(G.warp-1)*s.z*7); }
   ctx.globalAlpha=1; ctx.drawImage(planet,0,planetTop,W,H-planetTop+2);
-  for(const c of G.craters){ const y=groundY(c.x)+13,p=.75+.25*Math.sin(G.t*5+c.p); ctx.save(); ctx.translate(c.x,y); ctx.scale(c.s,c.s*.27);
+  for(const c of G.craters){ const y=craterY(c),p=.75+.25*Math.sin(G.t*5+c.p); ctx.save(); ctx.translate(c.x,y); ctx.scale(c.s,c.s*.27);
     ctx.fillStyle='#07050acc'; ctx.beginPath(); ctx.arc(0,8,62,0,TAU); ctx.fill(); const g=ctx.createRadialGradient(0,0,6,0,0,46); g.addColorStop(0,'#ffcf7a'); g.addColorStop(.4,'#ff6a2a'); g.addColorStop(1,'#ff3a1000'); ctx.globalAlpha=p; ctx.fillStyle=g; ctx.beginPath(); ctx.arc(0,0,46,0,TAU); ctx.fill(); ctx.restore();
     ctx.globalCompositeOperation='lighter'; drawGlow(c.x,y-14,70*c.s,'#ff6a2a',.4*p); ctx.globalCompositeOperation='source-over'; ctx.globalAlpha=1; }
   drawCannon(); }
@@ -981,12 +999,12 @@ function draw(){
   ctx.lineCap='round';
   for(const p of G.parts){ let a=p.l/p.m; a=Math.min(1,a*1.6); if(p.tw) a*=Math.random()<.45?.25:1; ctx.globalAlpha=a; ctx.strokeStyle=p.col; ctx.lineWidth=p.s; ctx.beginPath(); ctx.moveTo(p.px-(p.x-p.px)*1.4,p.py-(p.y-p.py)*1.4); ctx.lineTo(p.x+.1,p.y); ctx.stroke(); }
   for(const r of G.rings) if(r.r>0){ ctx.globalAlpha=clamp(1.1-r.r/(W*1.1),0,1); ctx.strokeStyle='#ffe7a8'; ctx.lineWidth=9; ctx.beginPath(); ctx.arc(r.x,r.y,r.r,Math.PI*.98,Math.PI*2.02); ctx.stroke(); ctx.globalAlpha*=.35; ctx.lineWidth=44; ctx.strokeStyle='#ff9a4d'; ctx.stroke(); }
-  for(const b of G.bullets){ const a=Math.atan2(b.o.y-b.sy,b.o.x-b.sx),l=Math.min(64,Math.hypot(b.x-b.sx,b.y-b.sy)); ctx.globalAlpha=1; ctx.strokeStyle=b.col; ctx.lineWidth=9; ctx.beginPath(); ctx.moveTo(b.x-Math.cos(a)*l,b.y-Math.sin(a)*l); ctx.lineTo(b.x,b.y); ctx.stroke(); ctx.strokeStyle='#fff'; ctx.lineWidth=3.5; ctx.stroke(); drawGlow(b.x,b.y,34,b.col,.9); }
+  for(const b of G.bullets){ const a=Math.atan2(b.o.y-b.sy,b.o.x-b.sx),l=Math.min(64,Math.hypot(b.x-b.sx,b.y-b.sy)); const q=lerp(1.15,b.o.s||1,b.t/b.T); ctx.globalAlpha=1; ctx.strokeStyle=b.col; ctx.lineWidth=9*q; ctx.beginPath(); ctx.moveTo(b.x-Math.cos(a)*l,b.y-Math.sin(a)*l); ctx.lineTo(b.x,b.y); ctx.stroke(); ctx.strokeStyle='#fff'; ctx.lineWidth=3.5*q; ctx.stroke(); drawGlow(b.x,b.y,34*q,b.col,.9); }
   ctx.globalCompositeOperation='source-over';
   for(const p of G.pops){ ctx.globalAlpha=clamp(p.l*2,0,1); const z=p.big?34:20; ctx.font='700 '+z+'px '+FONT; ctx.textAlign='center'; ctx.lineJoin='round'; ctx.lineWidth=z*.22; ctx.strokeStyle='#04050c'; ctx.strokeText(p.s,p.x,p.y-38); text(p.s,p.x,p.y-38,z,p.col); }
   ctx.globalAlpha=1;
   if(G.boss) drawBoss(G.boss);
-  [...G.meteors].sort((a,b)=>a.y-b.y).forEach(drawMeteor);
+  [...G.meteors].sort(byDepth).forEach(drawMeteor);
   if(G.state==='name') drawName();
   if(G.banner&&G.state==='play'){ const b=G.banner,a=clamp(Math.min((b.m-b.t)*5,b.t*3),0,1),y=H*.5; ctx.globalAlpha=a; ctx.strokeStyle='#04060f'; ctx.lineWidth=12; ctx.lineJoin='round'; ctx.font='700 92px '+FONT; ctx.textAlign='center'; ctx.strokeText(b.a,W/2,y); { const g=ctx.createLinearGradient(0,y-68,0,y+4); g.addColorStop(0,'#fff3c9'); g.addColorStop(.45,'#ffb347'); g.addColorStop(1,'#f0521a'); ctx.shadowColor='#ff6a1a'; ctx.shadowBlur=26*SC; text(b.a,W/2,y,92,g); ctx.shadowBlur=0; } ctx.lineWidth=7; ctx.font='700 27px '+FONT; ctx.strokeText(b.b,W/2,y+52); text(b.b,W/2,y+52,27,pale(b.col)); ctx.globalAlpha=1; }
 }
