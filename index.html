@@ -717,11 +717,13 @@ function bossTime(word,i){                                 // Sekunden, bis der 
   return Math.max(1.7+n*D.bossMin,(D.bossBase+n*D.bossPer)*D.bossDecay**(G.wave-1)*SERIES_SPEED**(i-1));
 }
 function startBoss(){
-  const word=pickWord(),i=++G.bossI,N=G.bossN,T=i>1?1.15:bossMode()?1.5:2;
+  const word=pickWord(),i=++G.bossI,N=G.bossN,T=i>1?.75:1, B=i>1?1.1:1.6;   // T: Einflug, B: Einblendung
   G.boss={word,cells:[...word].map((ch,i)=>({ch,i,tier:tierOf(ch),x:0,y:-200,gone:false,locked:false})),idx:0,x:W/2,y:-190,t:0,grace:0,dur:bossTime(word,i),hurt:0};
-  G.phase='bossIn'; G.timer=T; G.banner={a:N>1?'BOSS '+i+' VON '+N:'BOSS',b:i===1?'Von links nach rechts, kein Fehler!':i===N?'Der letzte dieser Serie':'Der nächste ist schneller',col:'#ff7a45',t:T,m:T};
+  G.phase='bossIn'; G.timer=T; G.banner={a:N>1?'BOSS '+i+' VON '+N:'BOSS',b:i===1?'Von links nach rechts, kein Fehler!':i===N?'Der letzte dieser Serie':'Der nächste ist schneller',col:'#ff7a45',t:B,m:B};
   Snd.play('bossIn',{rate:Math.max(.72,1-.05*(i-1)),vol:i>1?.8:1}); Snd.tension(i-1); Snd.drive(1);
 }
+// Ein Boss ist angreifbar, sobald sein Wort zu sehen ist, also schon beim Einflug
+const bossOpen=()=>!!G.boss&&(G.phase==='boss'||G.phase==='bossIn'&&G.boss.seen);
 function bossDone(){                                       // nächster Boss der Serie oder Ende der Welle
   G.boss=null; if(G.bossI<G.bossN){ G.phase='bossGap'; G.timer=.75; } else endWave();
 }
@@ -729,10 +731,10 @@ function bossDone(){                                       // nächster Boss der
 /* ---------- Eingabe ---------- */
 function target(ch){ let m=null; for(const o of G.meteors) if(o.ch===ch&&!o.locked&&o.y>-18&&(!m||o.y>m.y)) m=o; return m; }
 function press(ch){
-  if(G.state!=='play'||(G.phase!=='wave'&&G.phase!=='boss')||G.jam>0) return;
+  if(G.state!=='play'||(G.phase!=='wave'&&!bossOpen())||G.jam>0) return;
   const m=target(ch); if(m) return fire(m);
   const b=G.boss, cell=b&&b.cells[b.idx];
-  if(G.phase==='boss'&&cell&&cell.ch===ch){ b.idx++; return fire(cell); }
+  if(cell&&cell.ch===ch){ b.idx++; if(G.phase==='bossIn'&&G.banner) G.banner.t=Math.min(G.banner.t,.33); return fire(cell); }
   wrong(ch,cell);
 }
 function fire(o){
@@ -764,9 +766,9 @@ function wrong(ch,cell){
 }
 function miss(ch){ G.ws.miss[ch]=(G.ws.miss[ch]||0)+1; G.weak[ch]=Math.min(5,(G.weak[ch]||0)+1.2); }
 function bomb(){
-  if(G.state!=='play'||(G.phase!=='wave'&&G.phase!=='boss')||G.charge<BOMB_FULL) return;
+  if(G.state!=='play'||(G.phase!=='wave'&&!bossOpen())||G.charge<BOMB_FULL) return;
   const c=cannon(), hit=G.meteors.filter(m=>!m.locked&&m.y>-18), b=G.boss;
-  if(b&&G.phase==='boss') while(hit.length<40&&b.idx<b.cells.length&&hit.filter(o=>o.i!==undefined).length<3) hit.push(b.cells[b.idx++]);
+  if(b) while(hit.length<40&&b.idx<b.cells.length&&hit.filter(o=>o.i!==undefined).length<3) hit.push(b.cells[b.idx++]);
   if(!hit.length) return;
   G.charge=0; for(const o of hit){ o.locked=true; o.doom=.22+Math.hypot(o.x-c.x,o.y-c.y)/1700; }
   G.rings.push({x:c.x,y:c.y,r:0,wait:.22}); G.later.push({t:.22,f:()=>{G.shake=Math.max(G.shake,14);}});
@@ -842,7 +844,7 @@ function demo(dt){                                         // Vorführung hinter
 }
 function flow(dt){
   const D=G.diff,b=G.boss;
-  if(G.meteors.some(m=>!m.locked&&m.y>-18)||(G.phase==='boss'&&b&&b.idx<b.cells.length)){ G.ws.time+=dt; G.gs.time+=dt; }
+  if(G.meteors.some(m=>!m.locked&&m.y>-18)||(bossOpen()&&b.idx<b.cells.length)){ G.ws.time+=dt; G.gs.time+=dt; }
   if(G.phase==='intro'){ if((G.timer-=dt)<=0){ if(bossMode()) return startBoss(); G.phase='wave'; } }
   else if(G.phase==='bossGap'){ if((G.timer-=dt)<=0) return startBoss(); }
   else if(G.phase==='wave'){
@@ -858,7 +860,7 @@ function flow(dt){
   else if(G.phase==='clear'){ if((G.timer-=dt)<=0) showStats(); }
   if(b){
     b.t+=dt; b.hurt=Math.max(0,b.hurt-dt*2); const n=b.cells.length,cw=Math.min(70,(W-150)/n);
-    if(G.phase==='bossIn') b.y+=(150-b.y)*Math.min(1,dt*(G.bossI>1?4.6:2.8));
+    if(G.phase==='bossIn'){ b.y+=(150-b.y)*Math.min(1,dt*(G.bossI>1?6.5:5)); if(!b.seen&&b.y>-34){ b.seen=true; b.grace=b.t+.45; } if(b.cells.every(c=>c.gone)) G.phase='boss'; }
     else if(G.phase==='boss') b.y+=(groundY(W/2)-60-150)/b.dur*dt*(b.idx>=n?.2:1);
     b.x=W/2+Math.sin(b.t*.7)*Math.max(0,Math.min(120,(W-n*cw-150)/2));
     b.cells.forEach((c,i)=>{ c.x=b.x+(i-(n-1)/2)*cw; c.y=b.y+Math.sin(b.t*2.1+i*.55)*5; if(c.doom!==undefined&&!c.gone&&(c.doom-=dt)<=0){ c.gone=true; destroy(c,true); } });
@@ -924,7 +926,7 @@ function drawBoss(b){
   ctx.globalCompositeOperation='lighter'; for(const s of [-1,1]) drawGlow(s*36,-66,38,'#ff5a3a',.5+.3*Math.sin(G.t*5)); ctx.globalCompositeOperation='source-over'; ctx.globalAlpha=1;
   ctx.restore(); }
   b.cells.forEach((c,i)=>{
-    const s=cw-7,cur=i===b.idx&&G.phase==='boss',T=TIERS[c.tier]; ctx.beginPath(); ctx.roundRect(c.x-s/2,c.y-34,s,68,9);
+    const s=cw-7,cur=i===b.idx&&bossOpen(),T=TIERS[c.tier]; ctx.beginPath(); ctx.roundRect(c.x-s/2,c.y-34,s,68,9);
     if(c.gone){ ctx.fillStyle='#020206'; ctx.fill(); return; }
     const kg=ctx.createLinearGradient(0,c.y-34,0,c.y+34); kg.addColorStop(0,cur?'#4a628f':'#2a3045'); kg.addColorStop(.12,cur?'#2c3d60':'#161a28'); kg.addColorStop(.86,cur?'#1c2944':'#0c0f1a'); kg.addColorStop(1,'#04060c'); ctx.fillStyle=kg; ctx.fill(); ctx.lineWidth=cur?4:1.5; ctx.strokeStyle=cur?'#ffffff':T.col+'88'; ctx.stroke();
     ctx.globalAlpha=c.locked?.45:1; glyph(c.ch,c.x,c.y,Math.min(48,cw*.8),cur?'#ffffff':pale(T.col)); ctx.globalAlpha=1;
