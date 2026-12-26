@@ -558,23 +558,23 @@ void main(){ vec2 q=p/uK+vec2(800.,350.); vec3 hot=vec3(1.,.4,.08); float a=sdA(
     vec3 c=mix(vec3(.62,.72,.84),vec3(.92,.97,1.),smoothstep(240.,150.,q.y))*(.8+.3*fbm(q*vec2(.02,.5)))*(max(dot(N,L),0.)*1.45+.24)+vec3(1.,.9,.75)*pow(max(dot(R,L),0.),14.)*.7+hot*max(-N.y,0.)*.75+vec3(.1,.35,.6)*max(-N.x,0.)*.3;
     o=mix(o,vec4(c,1.),B); }
   O=o; }`,
-boss:`uniform vec2 uP[12]; uniform float uW,uCell,uHurt,uSeed;
+boss:`uniform vec2 uP[12]; uniform float uW,uCell,uHurt,uZ;
 float poly(vec2 q){ float d=dot(q-uP[0],q-uP[0]),s=1.; for(int i=0,j=11;i<12;j=i,i++){ vec2 e=uP[j]-uP[i],w=q-uP[i],b=w-e*clamp(dot(w,e)/max(dot(e,e),1e-4),0.,1.); d=min(d,dot(b,b)); bvec3 c=bvec3(q.y>=uP[i].y,q.y<uP[j].y,e.x*w.y>e.y*w.x); if(all(c)||all(not(c))) s=-s; } return s*sqrt(d); }
 float bx(vec2 q,vec2 b){ vec2 d=abs(q)-b; return length(max(d,0.))+min(max(d.x,d.y),0.); }
 float dd(vec2 q){ float d=poly(q),w=46.,x=mod(q.x+w*.5,w)-w*.5; float t=(abs(x)/15.+(q.y-44.)/30.-1.)*13.; if(abs(q.x)<uW-26.&&q.y>30.) d=min(d,t); return d; }
 float hg(vec2 q){ float d=dd(q),t=clamp(-d/20.,0.,1.),z=22.*sqrt(1.-(1.-t)*(1.-t)); float s=bx(q,vec2(uCell+4.,36.)); z-=15.*smoothstep(3.,-5.,s);
   if(s>4.&&d<-8.){ vec2 g=vec2(62.,20.); q.x+=31.*mod(floor(q.y/20.),2.); vec2 c=floor(q/g); float r=textureLod(uN,(mod(c,256.)+.5)/256.,0.).r; vec2 f=abs(fract(q/g)-.5)*g; z+=r*5.*smoothstep(0.,2.5,min(g.x*.5-f.x,g.y*.5-f.y)); }
   z+=11.*smoothstep(2.,-9.,bx(q-vec2(0.,-74.),vec2(64.,15.)))+5.*smoothstep(2.,-4.,abs(length(vec2(abs(q.x)-uW*.68,q.y+52.))-15.)-4.); return z; }
-void main(){ vec2 q=p; float d=dd(q); vec4 o=vec4(0); vec3 hot=vec3(1.,.4,.08);
+void main(){ vec2 q=p/uZ; float d=dd(q); vec4 o=vec4(0); vec3 hot=vec3(1.,.4,.08);
   for(int i=-1;i<2;i++){ vec2 k=(q-vec2(float(i)*uW*.62,-66.))/vec2(36.,130.); k.y=-k.y; float f=1.35-abs(k.x)*1.15-k.y*1.1+(fbm(vec2(k.x*2.,k.y*3.-uT*4.)+float(i)*7.)-.48)*2.; f=clamp(f,0.,1.)*smoothstep(0.,.08,k.y)*smoothstep(1.4,.9,k.y)*smoothstep(1.8,1.2,abs(k.x)); o+=vec4(fireCol(f,hot)*f*1.3,f*.6); }
   o.rgb+=hot*exp(-max(poly(q),0.)/16.)*.22*(1.+uHurt*3.)*smoothstep(62.,25.,poly(q));
-  float A=smoothstep(1.,-1.,d);
+  float A=smoothstep(1.,-1.,d*uZ);
   if(A>0.){ float h=hg(q),e=1.; vec3 N=normalize(vec3(h-hg(q+vec2(e,0)),hg(q+vec2(0,e))-h,1.5)); vec3 L=normalize(vec3(-.5,.75,.55)); float n=fbm(q*.03+3.),l=max(dot(N,L),0.);
     vec3 b=mix(vec3(.20,.17,.21),vec3(.34,.29,.32),n)*(.8+.3*n2(q*vec2(.05,.9))); vec3 R=reflect(vec3(0,0,-1),N); vec3 c=b*(l*1.5+.12)+vec3(1.,.8,.65)*pow(max(dot(R,L),0.),18.)*.55+hot*max(N.y,0.)*.16*smoothstep(-40.,-90.,q.y)+vec3(.12,.35,.7)*max(-N.y,0.)*.35;
     float s=bx(q,vec2(uCell+4.,36.)); c+=hot*exp(-abs(s-2.)/2.2)*(.75+.25*sin(uT*4.+q.x*.02)); c*=s<0.?.4:1.; c+=hot*smoothstep(1.2,0.,abs(abs(fract(q.x/136.)-.5)*136.-2.))*step(s,40.)*step(6.,s)*step(d,-10.)*.6;
     vec2 E=vec2(abs(q.x)-32.,q.y+72.); E=mat2(.93,-.36,.36,.93)*E; float ey=bx(E,vec2(15.,3.))-3.; c=mix(c,vec3(1.,.85,.5),smoothstep(1.,-2.,ey)); c+=vec3(1.,.16,.05)*exp(-max(ey,0.)/7.)*(.9+.3*sin(uT*5.));
     c+=hot*uHurt*.5; o=mix(o,vec4(c,1.),A); }
-  O=o; }`};
+  o.rgb=mix(o.rgb,o.rgb*vec3(.5,.56,.76)+vec3(.02,.035,.08)*o.a,clamp((1.-uZ)*2.2,0.,.75)); O=o; }`};
   // Eigene Buchstabenformen für das Logo, daher unabhängig von installierten Schriften
   const SHAPE={L:[[0,0,1.6,0,1.6,4.5,4,4.5,4,6,.4,6,0,5.6]],E:[[.4,0,4,0,4,1.4,1.6,1.4,1.6,2.3,3.4,2.3,3.4,3.6,1.6,3.6,1.6,4.6,4,4.6,4,6,.4,6,0,5.6,0,.4]],T:[[0,0,4.4,0,4.4,1.5,3,1.5,3,6,1.4,6,1.4,1.5,0,1.5]],
     R:[[0,0,3.5,0,4.2,.7,4.2,2.9,3.5,3.6,4.4,6,2.7,6,1.9,3.9,1.6,3.9,1.6,6,0,6],[1.6,1.4,2.6,1.4,2.6,2.5,1.6,2.5]],S:[[.7,0,4,0,4,1.4,1.6,1.4,1.6,2.25,3.4,2.25,4.1,2.95,4.1,5.3,3.4,6,0,6,0,4.6,2.5,4.6,2.5,3.7,.7,3.7,0,3,0,.7]],
@@ -639,8 +639,8 @@ void main(){ vec2 q=p; float d=dd(q); vec4 o=vec4(0); vec3 hot=vec3(1.,.4,.08);
     const flying=[...G.meteors].sort(byDepth), draw1=m=>{ const l=Math.hypot(m.vx,m.vy)||1,T=TIERS[m.tier]; meteor(m,-m.vx/l,-m.vy/l,T.r*m.s,(T.tail*(m.fallen?1.5:1.25)+30)*m.s,m.fallen?1:0); };
     use('meteor'); for(const m of flying) if(m.z<.45&&!m.fallen) draw1(m);
     use('cannon'); f('uS',CS); f('uAim',-G.aimS); f('uRec',G.recoil*G.recoil); f('uJam',G.jam>0?1:0); quad(W/2,groundY(W/2)+7,[-2.4*CS,-2.4*CS,2.4*CS,.55*CS]);
-    if(G.boss&&!G.boss.dead){ const b=G.boss,nn=b.cells.length,cw=Math.min(70,(W-150)/nn),w=nn*cw/2+44; use('boss'); f('uW',w); f('uCell',nn*cw/2); f('uHurt',b.hurt);
-      gl.uniform2fv(cur.u.uP,[-w-46,2,-w+2,-56,-w*.55,-68,-78,-74,-54,-98,54,-98,78,-74,w*.55,-68,w-2,-56,w+46,2,w+6,48,-w-6,48]); quad(b.x+(b.hurt>0?rnd(-5,5)*b.hurt:0),b.y,[-w-90,-240,w+90,105]); }
+    if(G.boss&&!G.boss.dead){ const b=G.boss,nn=b.cells.length,cw=Math.min(70,(W-150)/nn),w=nn*cw/2+44; use('boss'); f('uW',w); f('uCell',nn*cw/2); f('uHurt',b.hurt); const z=b.s||1; f('uZ',z);
+      gl.uniform2fv(cur.u.uP,[-w-46,2,-w+2,-56,-w*.55,-68,-78,-74,-54,-98,54,-98,78,-74,w*.55,-68,w-2,-56,w+46,2,w+6,48,-w-6,48]); quad(b.x+(b.hurt>0?rnd(-5,5)*b.hurt*z:0),b.y,[(-w-90)*z,-240*z,(w+90)*z,105*z]); }
     use('meteor'); for(const m of flying) if(m.z>=.45||m.fallen) draw1(m);
     if(G.nm) for(const c of G.nm) if(c.ch!==' '){ if(c.fly) meteor(c,c.dx,c.dy,31,230,1); else meteor(c,0,-1,33,88,-.3); }
     if(G.state==='menu') logo();
@@ -684,7 +684,7 @@ function chooseChar(){
 const DEPTH={size:[.68,2.4], time:[1.36,.5], grow:.78, giants:.2};   // Größe und Flugdauer jeweils [hinten, vorn], Anfangsgröße beim Näherkommen, Anteil der Riesen ganz vorn
 const sizeOf=z=>1/lerp(1/DEPTH.size[0],1/DEPTH.size[1],z);  // echte Perspektive: nur die vordersten werden riesig
 const landY=(x,z)=>groundY(x)-10+z*44;                      // hinten am Horizont, vorn näher beim Betrachter
-const sizeAt=m=>m.fallen?1:sizeOf(m.z)*lerp(DEPTH.grow,1,clamp(m.y/landY(m.x,m.z),0,1));
+const sizeAt=m=>m.fallen?m.fs:sizeOf(m.z)*lerp(DEPTH.grow,1,clamp(m.y/landY(m.x,m.z),0,1));
 const eta=m=>(landY(m.x,m.z)-m.y)/m.vy;                     // Sekunden bis zum Einschlag
 function spawn(ch,dur){
   const tier=tierOf(ch),z=Math.random()<DEPTH.giants?rnd(.86,1):Math.random(),T=dur*lerp(...DEPTH.time,z),r0=TIERS[tier].r*sizeOf(z),y0=-40-r0,mx=Math.max(Math.min(125,W*.11),r0+20); let best=null,score=-1e9;
@@ -741,6 +741,11 @@ function startBoss(){
 }
 // Ein Boss ist angreifbar, sobald sein Wort zu sehen ist, also schon beim Einflug
 const bossOpen=()=>!!G.boss&&(G.phase==='boss'||G.phase==='bossIn'&&G.boss.seen);
+// Boss pendelt in der Tiefe: fern klein, nah groß, gegen Ende immer näher. Reine Optik, die Fallzeit bleibt gleich
+function bossSize(b,n,cw){
+  const p=clamp((b.y-150)/(groundY(W/2)-210),0,1),e=clamp(b.t/.9,0,1),near=Math.min(1.5,(W-30)/(n*cw+190));
+  return Math.min(near,clamp(lerp(.9,1.22,p)+(calm?0:.27*Math.sin(b.t*1.75-.9)),.68,1.5))*lerp(.6,1,e*e*(3-2*e));
+}
 function bossDone(){                                       // nächster Boss der Serie oder Ende der Welle
   G.boss=null; if(G.bossI<G.bossN){ G.phase='bossGap'; G.timer=.75; } else endWave();
 }
@@ -775,7 +780,7 @@ function wrong(ch,cell){
   if(near){ G.hint={t:1.2,s:near.ch===near.ch.toUpperCase()?'mit Umschalttaste':'ohne Umschalttaste'}; if(!cell) miss(near.ch); }
   if(cell){                                               // Buchstabe bricht ab, kann aber noch gerettet werden
     miss(cell.ch); cell.gone=true; b.idx++; b.grace=b.t+.35; b.hurt=1;
-    G.meteors.push({ch:cell.ch,tier:cell.tier,x:cell.x,y:cell.y,z:.6,s:1,vx:0,vy:(landY(cell.x,.6)-cell.y)/G.diff.rescue,rot:0,vr:1.5,rock:pick(rocks[cell.tier]),seed:rnd(99),em:0,fallen:true});
+    G.meteors.push({ch:cell.ch,tier:cell.tier,x:cell.x,y:cell.y,z:.6,s:1,fs:clamp(cell.s||1,.85,1.3),vx:0,vy:(landY(cell.x,.6)-cell.y)/G.diff.rescue,rot:0,vr:1.5,rock:pick(rocks[cell.tier]),seed:rnd(99),em:0,fallen:true});
     burst(cell.x,cell.y,18,170,'#ff7a45',.6); Snd.play('snap',{x:cell.x});
   }else{
     G.jam=JAM; const c=cannon(); burst(c.x+Math.cos(G.aim)*90,c.y+Math.sin(G.aim)*90,12,150,'#ff7a45',.4); Snd.play('jam');
@@ -881,8 +886,8 @@ function flow(dt){
     b.t+=dt; b.hurt=Math.max(0,b.hurt-dt*2); const n=b.cells.length,cw=Math.min(70,(W-150)/n);
     if(G.phase==='bossIn'){ b.y+=(150-b.y)*Math.min(1,dt*(G.bossI>1?6.5:5)); if(!b.seen&&b.y>-34){ b.seen=true; b.grace=b.t+.45; } if(b.cells.every(c=>c.gone)) G.phase='boss'; }
     else if(G.phase==='boss') b.y+=(groundY(W/2)-60-150)/b.dur*dt*(b.idx>=n?.2:1);
-    b.x=W/2+Math.sin(b.t*.7)*Math.max(0,Math.min(120,(W-n*cw-150)/2));
-    b.cells.forEach((c,i)=>{ c.x=b.x+(i-(n-1)/2)*cw; c.y=b.y+Math.sin(b.t*2.1+i*.55)*5; if(c.doom!==undefined&&!c.gone&&(c.doom-=dt)<=0){ c.gone=true; destroy(c,true); } });
+    const z=b.s=bossSize(b,n,cw); b.x=W/2+Math.sin(b.t*.7)*Math.max(0,Math.min(120,(W-(n*cw+190)*z)/2));
+    b.cells.forEach((c,i)=>{ c.s=z; c.x=b.x+(i-(n-1)/2)*cw*z; c.y=b.y+Math.sin(b.t*2.1+i*.55)*5*z; if(c.doom!==undefined&&!c.gone&&(c.doom-=dt)<=0){ c.gone=true; destroy(c,true); } });
     if(G.phase==='boss'){
       if(b.cells.every(c=>c.gone)){
         if(!b.dead){ b.dead=true; const pts=n*50*multi(); G.score+=pts; G.pops.push({x:b.x,y:b.y+70,s:'Boss besiegt +'+fmt(pts),l:1.8,col:'#ffc94d',big:1}); G.shake=calm?0:18; Snd.play('bossDie'); if(G.bossI>=G.bossN) Snd.drive(.15);
@@ -932,8 +937,8 @@ function drawMeteor(m){
   ctx.globalAlpha=1;
 }
 function drawBoss(b){
-  if(b.dead) return; const n=b.cells.length,cw=Math.min(70,(W-150)/n),w=n*cw/2+44,x=b.x,y=b.y,h=44;
-  if(!GLX.ok){ ctx.save(); ctx.translate(x,y); if(b.hurt>0) ctx.translate(rnd(-5,5)*b.hurt,0);
+  if(b.dead) return; const n=b.cells.length,cw=Math.min(70,(W-150)/n),w=n*cw/2+44,x=b.x,y=b.y,h=44,z=b.s||1;
+  if(!GLX.ok){ ctx.save(); ctx.translate(x,y); ctx.scale(z,z); if(b.hurt>0) ctx.translate(rnd(-5,5)*b.hurt,0);
   ctx.globalCompositeOperation='lighter';
   for(const k of [-.62,0,.62]){ const fl=80+18*Math.sin(G.t*23+k*9),g=ctx.createLinearGradient(0,-70,0,-70-fl); g.addColorStop(0,'#ff9a4dcc'); g.addColorStop(1,'#ff4a2a00'); ctx.fillStyle=g; ctx.beginPath(); ctx.moveTo(k*w-20,-66); ctx.lineTo(k*w,-72-fl); ctx.lineTo(k*w+20,-66); ctx.fill(); }
   ctx.globalCompositeOperation='source-over';
@@ -945,11 +950,11 @@ function drawBoss(b){
   ctx.globalCompositeOperation='lighter'; for(const s of [-1,1]) drawGlow(s*36,-66,38,'#ff5a3a',.5+.3*Math.sin(G.t*5)); ctx.globalCompositeOperation='source-over'; ctx.globalAlpha=1;
   ctx.restore(); }
   b.cells.forEach((c,i)=>{
-    const s=cw-7,cur=i===b.idx&&bossOpen(),T=TIERS[c.tier]; ctx.beginPath(); ctx.roundRect(c.x-s/2,c.y-34,s,68,9);
+    const s=(cw-7)*z,cur=i===b.idx&&bossOpen(),T=TIERS[c.tier]; ctx.beginPath(); ctx.roundRect(c.x-s/2,c.y-34*z,s,68*z,9*z);
     if(c.gone){ ctx.fillStyle='#020206'; ctx.fill(); return; }
-    const kg=ctx.createLinearGradient(0,c.y-34,0,c.y+34); kg.addColorStop(0,cur?'#4a628f':'#2a3045'); kg.addColorStop(.12,cur?'#2c3d60':'#161a28'); kg.addColorStop(.86,cur?'#1c2944':'#0c0f1a'); kg.addColorStop(1,'#04060c'); ctx.fillStyle=kg; ctx.fill(); ctx.lineWidth=cur?4:1.5; ctx.strokeStyle=cur?'#ffffff':T.col+'88'; ctx.stroke();
-    ctx.globalAlpha=c.locked?.45:1; glyph(c.ch,c.x,c.y,Math.min(48,cw*.8),cur?'#ffffff':pale(T.col)); ctx.globalAlpha=1;
-    if(cur){ ctx.fillStyle='#ffffff'; const yy=c.y+48+Math.sin(G.t*8)*4; ctx.beginPath(); ctx.moveTo(c.x,yy); ctx.lineTo(c.x-10,yy+13); ctx.lineTo(c.x+10,yy+13); ctx.fill(); }
+    const kg=ctx.createLinearGradient(0,c.y-34*z,0,c.y+34*z); kg.addColorStop(0,cur?'#4a628f':'#2a3045'); kg.addColorStop(.12,cur?'#2c3d60':'#161a28'); kg.addColorStop(.86,cur?'#1c2944':'#0c0f1a'); kg.addColorStop(1,'#04060c'); ctx.fillStyle=kg; ctx.fill(); ctx.lineWidth=(cur?4:1.5)*z; ctx.strokeStyle=cur?'#ffffff':T.col+'88'; ctx.stroke();
+    ctx.globalAlpha=c.locked?.45:1; glyph(c.ch,c.x,c.y,Math.min(48,cw*.8)*z,cur?'#ffffff':pale(T.col)); ctx.globalAlpha=1;
+    if(cur){ ctx.fillStyle='#ffffff'; const yy=c.y+(48+Math.sin(G.t*8)*4)*z; ctx.beginPath(); ctx.moveTo(c.x,yy); ctx.lineTo(c.x-10*z,yy+13*z); ctx.lineTo(c.x+10*z,yy+13*z); ctx.fill(); }
   });
 }
 function drawCannon(){
