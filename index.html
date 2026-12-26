@@ -31,7 +31,11 @@ button:focus-visible{outline:2px solid var(--t0);outline-offset:3px}
   transform:translateY(var(--y)) rotate(var(--r))}
 .cap::before{content:"";position:absolute;left:14%;right:14%;bottom:98%;height:var(--h);z-index:-1;
   background:linear-gradient(transparent,var(--c));opacity:.5;clip-path:polygon(50% 0,100% 100%,0 100%)}
-.gl #logo{height:clamp(175px,35vh,390px);margin-bottom:10px}
+.modes{display:inline-flex;gap:4px;padding:4px;margin-bottom:14px;border-radius:12px;background:var(--panel);border:1px solid #4d5d7c}
+.modes button{height:40px;padding:0 24px;border:1px solid transparent;border-radius:9px;background:none;font-size:16px;font-weight:700;color:#a9b8d4}
+.modes button:hover{color:var(--ink)}
+.modes button[aria-pressed=true]{color:#ffd08a;border-color:#ff8a3a99;background:radial-gradient(circle at 50% 130%,#a33a08,#2b1a17 65%,#17131a);box-shadow:0 0 16px #ff6a1a44}
+.gl #logo{height:clamp(165px,32vh,370px);margin-bottom:8px}
 .gl #logo span{opacity:0}
 .gl #menu{background:linear-gradient(transparent 38%,rgba(4,6,15,.4) 60%,rgba(4,6,15,.25))}
 .levels{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;text-align:left}
@@ -82,13 +86,14 @@ button:focus-visible{outline:2px solid var(--t0);outline-offset:3px}
 <section class="screen on" id="menu">
   <div class="menu">
     <h1 id="logo"><span class="pre">WAR OF THE</span><span class="caps" id="caps" aria-label="LETTERS"></span></h1>
+    <div class="modes" role="group" aria-label="Spielmodus"><button data-mode="wave">Angriffswellen</button><button data-mode="boss">Nur Bosse</button></div>
     <div class="levels" id="levels"></div>
     <div class="row">
       <span class="seg" id="stages">Starte mit</span>
       <span class="seg"><button class="tog" data-snd="sfx">Sound</button><button class="tog" data-snd="music">Musik</button></span>
       <button class="tog" data-fs>Vollbild</button>
     </div>
-    <p class="how">Tippe die Zeichen, bevor sie einschlagen. Nur beim Boss zählt die Reihenfolge: von links nach rechts. Fehlerfreie Serien laden die Bombe auf der Leertaste. Esc: Pause, Alt+Enter: Vollbild.</p>
+    <p class="how" id="how"></p>
     <p class="nokb">Dieses Spiel braucht eine Tastatur.</p>
     <div class="scores" id="scores"></div>
   </div>
@@ -135,14 +140,18 @@ const POOLS = [
   [...'@€{}[]\\|~'],
 ];
 const DIFFS = [
-  {id:'kadett',     name:'Kadett',     text:'Beginnt mit der Grundreihe, langsam, 5 Leben', lives:5, every:5, gap:1.75, fall:15,  bossBase:7, bossPer:1.7, rescue:3.0, course:true},
-  {id:'pilot',      name:'Pilot',      text:'Ganzes Alphabet, zügig, 4 Leben',              lives:4, every:5, gap:1.15, fall:11.5,bossBase:5, bossPer:1.0, rescue:2.2},
-  {id:'kommandant', name:'Kommandant', text:'Schnell, neue Zeichen alle 3 Wellen, 3 Leben', lives:3, every:3, gap:.72,  fall:8.5, bossBase:4, bossPer:.6,  rescue:1.6},
+  {id:'kadett',     name:'Kadett',     text:'Beginnt mit der Grundreihe, langsam, 5 Leben', lives:5, every:5, gap:1.75, fall:15,  bossBase:7, bossPer:1.7, bossDecay:.975, bossMin:.32, bossEvery:5, bossMax:3, rescue:3.0, course:true},
+  {id:'pilot',      name:'Pilot',      text:'Ganzes Alphabet, zügig, 4 Leben',              lives:4, every:5, gap:1.15, fall:11.5,bossBase:3.4,bossPer:.62, bossDecay:.97, bossMin:.24, bossEvery:3, bossMax:5, rescue:2.0},
+  {id:'kommandant', name:'Kommandant', text:'Schnell, neue Zeichen alle 3 Runden, 3 Leben', lives:3, every:3, gap:.72,  fall:8.5, bossBase:2.4,bossPer:.40, bossDecay:.965,bossMin:.19, bossEvery:2, bossMax:6, rescue:1.5},
 ];
+// Boss-Zeit in Sekunden = (bossBase + bossPer je Zeichen) · bossDecay^(Welle-1), nie unter 1,7 + bossMin je Zeichen.
+// bossEvery: alle so viele Wellen kommt ein Boss mehr hintereinander, höchstens bossMax.
+const CHAR_TIME = [1,1.2,1.25,1.65,2];                     // Sonderzeichen brauchen länger als Kleinbuchstaben
+const SERIES_SPEED = .95;                                  // jeder weitere Boss einer Serie ist etwas schneller
 // Tippkurs im leichten Modus: Buchstaben kommen reihenweise dazu
 const COURSE = ['asdfjklö','ghei','rutzwo','qpüä','yxcvbnmß'];
 const BOMB_FULL = 25, JAM = .3, MULTS = [[100,5],[50,4],[25,3],[10,2],[0,1]];
-const WORDS = (`saal fass lass falls skala salsa
+const WORDS = (`saal fass lass falls skala salsa das fall alaska all
 Held Kiesel Höhle Segel Seife Kegel Fessel Geige Igel Seil Heide eilig
 Mond Mars Stern Komet Orbit Rakete Venus Saturn Jupiter Merkur Uranus Neptun Pluto Planet Galaxie Nebel Meteor Sonne
 Krater Asteroid Teleskop Satellit Astronaut Raumschiff Raumanzug Weltraum Lichtjahr Milchstraße Supernova Schwerkraft
@@ -154,8 +163,22 @@ Donner Gitarre Fahrrad Computer Tastatur Schokolade Pfannkuchen Regenbogen Abent
 Leuchtturm Bibliothek Feuerwerk Wasserfall Achterbahn Taschenlampe Schildkröte Eichhörnchen Marmelade Spaghetti Trompete
 Schreibmaschine Geburtstagskuchen Schlittschuhlaufen Buchstabensalat Kartoffelpuffer Straßenbahn Hubschrauber Überraschung
 Frühstück Quadrat Xylophon Yacht Zauberer Schatzkarte Flaschenpost Vulkanausbruch Tiefseetaucher Gewitterwolke
-Zeitmaschine Rechtschreibung Donaudampfschiff Kühlschrankmagnet Fingerfertigkeit Zehnfingersystem Blindschreiben`).split(/\s+/);
-const WORDS_SPECIAL = ['Apollo-11','Voyager-2','Sputnik-1','Alarmstufe:Rot','100%-Treffer','Achtung!Boss!','Halt!Wer-da?','Planet(B)','Rot+Blau=Lila',
+Zeitmaschine Rechtschreibung Donaudampfschiff Kühlschrankmagnet Fingerfertigkeit Zehnfingersystem Blindschreiben
+Apfel Birne Kirsche Banane Zitrone Melone Tomate Gurke Kuchen Keks Honig Nudel Pizza Waffel Suppe Salat Brezel Kakao Zucker Pfeffer
+Hund Katze Pferd Esel Igel Hase Fuchs Wolf Eule Adler Biene Ameise Spinne Frosch Delfin Pinguin Giraffe Elefant Nashorn Känguru
+Haus Dach Fenster Treppe Garten Brücke Straße Bahnhof Flughafen Museum Schule Kirche Schloss Festung Hafen Insel Strand Wüste
+Berg Tal Fluss See Meer Welle Sturm Hagel Schnee Nebelbank Sommer Winter Herbst Morgen Abend Schatten Sonnenaufgang Eiszapfen
+Laser Schild Alarm Angriff Abwehr Rettung Kanone Munition Zentrale Kapitän Pilot Mannschaft Funkspruch Hyperraum Schwarzes
+Roboter Maschine Motor Batterie Antenne Schalter Zahnrad Werkzeug Hammer Schraube Magnet Mikroskop Thermometer Kompass
+Gewitter Lawine Erdbeben Tornado Kristall Diamant Smaragd Bernstein Silber Kupfer Granit Marmor Gletscher Dschungel
+Klavier Geige Flöte Orchester Melodie Theater Zirkus Gaukler Clown Bühne Vorhang Laterne Kerze Fackel Lagerfeuer
+Bösewicht Ungeheuer Gespenst Vampir Zauberstab Hexenkessel Riesenkrake Drachenhöhle Schattenreich Geisterschiff Sternenkrieger
+Raumpirat Weltenbrand Sternenflotte Asteroidengürtel Kometenschweif Gravitationswelle Planetenverteidigung Weltuntergang
+Kontrollzentrum Abfangjäger Sauerstofftank Außerirdische Triebwerksausfall Notfallprotokoll Selbstzerstörung Energieschild`).split(/\s+/);
+const WORDS_NUM = ['apollo11','voyager2','sputnik1','area51','sektor7','sektor42','code99','u96','mission2049','planet9','block13','level100',
+  '24stunden','3minuten','99luftballons','7zwerge','12monate','2raketen','50meter','funk112','raum101','gate23','version3','4uhr30','1000sterne'];
+const WORDS_ALTGR = ['funk@mars.de','boss@orbit.com','[Luke-7]','{Kern}','50€-Schein','Code|Rot','C:\\Mars','{Alarm}[3]','10€+20€'];
+const WORDS_SPECIAL = ['Feuer!','Achtung:Komet','Wer-bist-du?','Kurs(Nord)','20:15Uhr','3+4=7','Rock&Roll','Q&A','Ende.','Stopp!Stopp!','90%Schild','"Hilfe!"','Luke#3','$1.000.000','<Start>','Ja/Nein?','Apollo-11','Voyager-2','Sputnik-1','Alarmstufe:Rot','100%-Treffer','Achtung!Boss!','Halt!Wer-da?','Planet(B)','Rot+Blau=Lila',
   'Notfall-Nr.7','Countdown:3,2,1','Sektor#42','Mission:Mars','Ende?Niemals!','50%-Schub','Warp-Antrieb:An','Kurs=Alpha/Beta','Geheim*Code*77'];
 
 /* ============================================================
@@ -180,7 +203,7 @@ const fmt = n => Math.round(n).toLocaleString('de-DE');
    Sound: alles wird beim Laden berechnet, keine Dateien
    ============================================================ */
 const Snd = (() => {
-  const SR=44100, buf={}; let ac,master,sfxBus,musBus,wet,driveG,started=false;
+  const SR=44100, buf={}; let ac,master,sfxBus,musBus,wet,started=false;
   const on={sfx:store.get('sfx',true),music:store.get('music',true)};
   function make(name,dur,fn,peak=.8,sr=SR){
     const n=Math.ceil(dur*sr), b=new AudioBuffer({length:n,sampleRate:sr,numberOfChannels:1}), d=b.getChannelData(0);
@@ -226,24 +249,62 @@ const Snd = (() => {
     make('ui',.09,t=>S(TAU*(880-t*2500)*t)*E(-t*50),.3);
     buildMusic();
   }
-  function buildMusic(){                                   // zwei synchrone 8-Takt-Loops
-    const sr=22050,beat=60/112,len=Math.round(beat*32*sr),A=new Float32Array(len),B=new Float32Array(len);
+  // ---- Musik: vier Stücke, von ruhig bis bedrohlich. Je zwei synchrone 8-Takt-Spuren: Grundspur A, Boss-Spur B ----
+  const THEMES=[
+    {bpm:112,ch:[[45,[57,60,64]],[45,[57,60,67]],[41,[57,60,65]],[41,[55,60,65]],[48,[55,60,64]],[48,[55,62,64]],[43,[55,59,62]],[40,[56,59,64]]]},   // a-Moll, Aufbruch
+    {bpm:122,ch:[[50,[57,62,65]],[50,[57,62,64]],[46,[58,62,65]],[46,[58,62,64]],[43,[58,62,67]],[43,[55,58,62]],[51,[55,58,63]],[45,[57,61,64]]]},   // d-Moll, Bedrohung
+    {bpm:136,ch:[[40,[55,59,64]],[40,[55,59,65]],[41,[57,60,65]],[41,[57,60,64]],[40,[55,59,64]],[43,[55,58,62]],[41,[57,60,65]],[46,[58,62,64]]]},   // e-phrygisch, Alarm
+    {bpm:150,ch:[[36,[60,63,67]],[36,[60,63,68]],[37,[61,65,68]],[37,[61,64,68]],[36,[60,63,67]],[42,[60,63,66]],[37,[61,65,68]],[35,[59,62,65]]]},   // c-Moll, Endzeit
+  ];
+  const MSR=22050; let baseRms=0;
+  function* composer(k){                                   // liefert Takt für Takt, damit nichts ruckelt
+    const {bpm,ch}=THEMES[k],sr=MSR,beat=60/bpm,len=Math.round(beat*32*sr),A=new Float32Array(len),B=new Float32Array(len);
     const add=(d,at,dur,fn)=>{ const s=Math.round(at*sr),n=dur*sr|0; for(let i=0;i<n;i++) d[(s+i)%len]+=fn(i/sr)*Math.min(1,(n-i)/200); };
-    const hz=m=>440*2**((m-69)/12), saw=x=>2*(x%1)-1;
-    const ch=[[45,[57,60,64]],[45,[57,60,67]],[41,[57,60,65]],[41,[55,60,65]],[48,[55,60,64]],[48,[55,62,64]],[43,[55,59,62]],[40,[56,59,64]]];
-    ch.forEach(([root,c],bar)=>{
-      const t0=bar*4*beat;
-      for(const m of c){ const f=hz(m); add(A,t0,beat*4.6,t=>(S(TAU*f*t)+S(TAU*f*1.006*t)+.3*S(TAU*f*2.003*t))*.055*Math.min(1,t*1.4)*Math.min(1,(beat*4.6-t)*1.6)); }
-      for(let i=0;i<8;i++){ const f=hz(root-12+(i%4===3?12:0)); let y=0; add(A,t0+i*beat/2,beat*.46,t=>{ y+=(.03+.2*E(-t*16))*(saw(f*t)-y); return y*.42*E(-t*3.5); }); }
-      for(let i=0;i<16;i++){ const f=hz([c[0],c[1],c[2],c[1]+12][(i*3)%4]+12); for(let e=0;e<3;e++) add(A,t0+i*beat/4+e*beat*.75,.3,t=>S(TAU*f*t+.8*S(TAU*2*f*t))*E(-t*13)*.075*.45**e); }
+    const hz=m=>440*2**((m-69)/12), saw=x=>2*(x%1)-1, st=beat/4;
+    const low=r=>{ while(r>45) r-=12; while(r<33) r+=12; return r; };          // Bass bleibt auf kleinen Lautsprechern hörbar
+    const kick=(at,v=1)=>{ let p=0; add(B,at,.3,t=>{ p+=(120*E(-t*28)+44)/sr; return S(TAU*p)*E(-t*11)*.75*v; }); };
+    const snare=(at,v=1)=>add(B,at,.2,t=>(N()*.4+S(TAU*190*t)*.25)*E(-t*20)*v);
+    const tom=(at,f,v=1)=>{ let p=0; add(B,at,.45,t=>{ p+=f*(1+.7*E(-t*22))/sr; return (S(TAU*p)+N()*.12*E(-t*40))*E(-t*7.5)*.62*v; }); };
+    const brass=(at,m,dur,v)=>{ const f=hz(m); let y=0,z=0; add(B,at,dur,t=>{ const x=saw(f*t)+saw(f*1.007*t)+.7*saw(f*.5*t), c=.05+.22*Math.min(1,t*14)*E(-t*3); y+=c*(x-y); z+=c*(y-z); return Math.tanh(z*1.6)*v*Math.min(1,t*60)*E(-t*1.6); }); };
+    for(let bar=0;bar<8;bar++){
+      const [root,c]=ch[bar],t0=bar*4*beat;
+      for(const m of c){ const f=hz(m-(k>1?12:0)),L=beat*4.6; add(A,t0,L,t=>(S(TAU*f*t)+S(TAU*f*1.006*t)+(.3+.12*k)*S(TAU*f*2.003*t)+(k>1?.3*S(TAU*f*3.01*t):0))*.055*Math.min(1,t*1.4)*Math.min(1,(L-t)*1.6)*(k>1?.72+.28*S(TAU*t/(beat*(k>2?.5:1))):1)); }
+      if(k===0){ for(let i=0;i<8;i++){ const f=hz(root-12+(i%4===3?12:0)); let y=0; add(A,t0+i*beat/2,beat*.46,t=>{ y+=(.03+.2*E(-t*16))*(saw(f*t)-y); return y*.42*E(-t*3.5); }); } }
+      else{                                                // treibender, zunehmend verzerrter Bass
+        const pat=[0,'x.xxx.xxx.xxx.xx','xxxxxxxxxxxxxxxx','xxoxxxoxxxoxxbox'][k],b0=low(root);
+        for(let i=0;i<16;i++) if(pat[i]!=='.'){ const f=hz(b0+(pat[i]==='o'?12:pat[i]==='b'?1:0)),g=(i%4===0?1:.72)*.36; let y=0; add(A,t0+i*st,st*.95,t=>{ y+=(.04+(.16+.07*k)*E(-t*(20-k*3)))*(saw(f*t)+.5*saw(f*1.008*t)-y); return Math.tanh(y*(1+k*1.1))*g*E(-t*4); }); }
+      }
+      const arp=k===0?[c[0],c[1],c[2],c[1]+12]:k===1?[c[0],c[2],c[1],c[2]]:k===2?[c[0],c[0]+6,c[0],c[1]]:[c[2],c[2]+1,c[1],c[0]];
+      for(let i=0;i<16;i++){ if(k===2&&i%4===3) continue; const f=hz(arp[(i*(k===0?3:1))%4]+12),v=k?.062:.075; for(let e=0;e<3;e++) add(A,t0+i*st+e*beat*.75,.3,t=>S(TAU*f*t+(.8+.5*k)*S(TAU*2*f*t)*E(-t*6*k))*E(-t*13)*v*.45**e); }
+      if(k>1&&bar%2===0){ const f=hz(k>2?72:76); let p=0; add(A,t0,beat*8,t=>{ const u=t/(beat*8); p+=f*(1+.06*S(TAU*u*(k>2?4:2)))/sr; return S(TAU*p+.6*S(TAU*p*2))*.03*S(Math.PI*u); }); }   // ferne Sirene
+      if(k>0) add(A,t0,.9,t=>S(TAU*(38+60*E(-t*18))*t)*E(-t*5)*(.22+.08*k));      // Herzschlag in der Grundspur
       for(let b=0;b<4;b++){
-        let p=0; add(B,t0+b*beat,.3,t=>{ p+=(120*E(-t*28)+44)/sr; return S(TAU*p)*E(-t*11)*.75; });
-        if(b%2) add(B,t0+b*beat,.2,t=>(N()*.4+S(TAU*190*t)*.25)*E(-t*20));
+        kick(t0+b*beat); if(b%2) snare(t0+b*beat,1+.12*k);
+        if(k===2&&b%2===0) kick(t0+(b+.75)*beat,.7); if(k===3){ kick(t0+(b+.5)*beat,.75); if(b===3) kick(t0+(b+.75)*beat,.7); }
         for(let h=0;h<4;h++){ let q=0; add(B,t0+(b+h/4)*beat,.06,()=>{ const n=N(),v=n-q; q=n; return v*.075*(h===2?1.7:1); }); }
       }
-    });
-    for(const [k,d] of [['mus',A],['drive',B]]){ const b=new AudioBuffer({length:len,sampleRate:sr,numberOfChannels:1}); b.copyToChannel(d.map(x=>Math.tanh(x)),0); buf[k]=b; }
+      const b0=low(root)+12;
+      if(k===0){ brass(t0,b0-12,beat*1.8,.26); }
+      else{ brass(t0,b0-12,beat*1.3,.36); brass(t0+1.5*beat,b0-11,beat*.9,.34); brass(t0+2.5*beat,b0-12,beat*1.3,.36); if(k>1){ brass(t0,b0-6,beat*1.3,.2); brass(t0+3.5*beat,b0-11,beat*.45,.34); } }   // Halbton-Motiv
+      if(k>0&&(bar%4===3||k===3&&bar%2===1)) for(let i=0;i<8;i++) tom(t0+(2+i/4)*beat,[150,150,125,125,100,100,82,70][i],.55+.05*i);
+      yield;
+    }
+    const rms=d=>{ let q=0; for(const v of d) q+=v*v; return Math.sqrt(q/d.length); }; if(!k) baseRms=[rms(A),rms(B)];
+    [A,B].forEach((d,i)=>{ const g=k?baseRms[i]*(1+.07*k)/rms(d):1, b=new AudioBuffer({length:len,sampleRate:sr,numberOfChannels:1}); b.copyToChannel(d.map(x=>Math.tanh(x*g)),0); buf['mus'+k+'AB'[i]]=b; });
   }
+  async function buildMusic(){
+    for(const _ of composer(0));
+    for(let k=1;k<THEMES.length;k++){ for(const _ of composer(k)) await new Promise(f=>setTimeout(f,25)); if(want>=k) theme(want); }
+  }
+  let want=0,cur=null,driveV=0;
+  function theme(k){                                       // weicher Wechsel, falls das Stück schon fertig ist
+    want=k; if(!ac) return; while(k&&!buf['mus'+k+'B']) k--; if(cur&&cur.k===k) return;
+    const t=ac.currentTime+.05,bus=ac.createGain(),dg=ac.createGain(); bus.gain.setValueAtTime(0,t); bus.gain.linearRampToValueAtTime(1,t+(cur?1.6:.05)); bus.connect(musBus); dg.gain.value=driveV; dg.connect(bus);
+    const src=['A','B'].map((n,i)=>{ const q=ac.createBufferSource(); q.buffer=buf['mus'+k+n]; q.loop=true; q.connect(i?dg:bus); q.start(t); return q; });
+    if(cur){ const o=cur; o.bus.gain.cancelScheduledValues(t); o.bus.gain.setValueAtTime(o.bus.gain.value,t); o.bus.gain.linearRampToValueAtTime(0,t+1.6); o.src.forEach(q=>q.stop(t+1.7)); }
+    cur={k,bus,dg,src};
+  }
+  const tension=n=>{ if(cur) cur.src.forEach(q=>q.playbackRate.setTargetAtTime(2**(Math.min(n,6)*.5/12),ac.currentTime,.4)); };   // jeder weitere Boss: Musik höher und schneller
   function start(){
     if(started){ if(ac&&ac.state==='suspended') ac.resume(); return; }
     started=true;
@@ -255,9 +316,7 @@ const Snd = (() => {
       const L=ac.sampleRate*2.2|0, ir=ac.createBuffer(2,L,ac.sampleRate);
       for(let c=0;c<2;c++){ const d=ir.getChannelData(c); for(let i=0;i<L;i++) d[i]=N()*Math.pow(1-i/L,3.2); }
       const conv=ac.createConvolver(); conv.buffer=ir; wet=ac.createGain(); wet.gain.value=.2; sfxBus.connect(wet).connect(conv).connect(master);
-      driveG=ac.createGain(); driveG.gain.value=0; driveG.connect(musBus);
-      const t=ac.currentTime+.05;
-      for(const [k,d] of [['mus',musBus],['drive',driveG]]){ const s=ac.createBufferSource(); s.buffer=buf[k]; s.loop=true; s.connect(d); s.start(t); }
+      theme(want);
       apply();
       if(ac.state==='suspended') ac.resume();
     }catch(e){ ac=null; }
@@ -270,9 +329,9 @@ const Snd = (() => {
     if(x!==null){ const p=ac.createStereoPanner(); p.pan.value=clamp((x/W-.5)*1.4,-.8,.8); g.connect(p).connect(sfxBus); } else g.connect(sfxBus);
     s.start(ac.currentTime+delay);
   }
-  const drive=v=>{ if(ac) driveG.gain.setTargetAtTime(v,ac.currentTime,.5); };
+  const drive=v=>{ driveV=v; if(cur) cur.dg.gain.setTargetAtTime(v,ac.currentTime,.5); };
   const toggle=k=>{ on[k]=!on[k]; store.set(k,on[k]); start(); apply(); };
-  return {build,start,play,drive,toggle,on,buf};
+  return {build,start,play,drive,theme,tension,toggle,on,buf,get now(){return cur&&{k:cur.k,rate:cur.src[0].playbackRate.value,drive:driveV,want};}};
 })();
 Snd.build();
 
@@ -594,9 +653,12 @@ void main(){ vec2 q=p; float d=dd(q); vec4 o=vec4(0); vec3 hot=vec3(1.,.4,.08);
    ============================================================ */
 const G={state:'menu',phase:'',t:0,meteors:[],bullets:[],parts:[],flashes:[],pops:[],craters:[],later:[],rings:[],boss:null,
   diff:DIFFS[1],stage0:0,wave:0,score:0,lives:4,combo:0,charge:0,jam:0,shake:0,warp:1,aim:-Math.PI/2,recoil:0,timer:0,banner:null,hint:null,caps:false,demoT:0,aimS:-Math.PI/2,blasts:[],nm:null,shoot:null,
-  weak:store.get('weak',{}),ws:null,gs:null};
+  mode:store.get('mode','wave'),wave0:0,bossI:0,bossN:1,recent:[],weak:store.get('weak',{}),ws:null,gs:null};
 const newStats=()=>({hits:0,wrong:0,time:0,best:0,miss:{}});
 const multi=()=>MULTS.find(m=>G.combo>=m[0])[1];
+const bossMode=()=>G.mode==='boss', hsKey=(id=G.diff.id)=>'hs.'+(bossMode()?'boss.':'')+id, round=()=>G.wave-G.wave0, unit=()=>bossMode()?'Runde':'Welle';
+const bossCount=()=>bossMode()?Math.min(8,3+Math.floor((round()-1)/2)):Math.min(G.diff.bossMax,1+Math.floor((G.wave-1)/G.diff.bossEvery));
+const themeOf=()=>bossMode()?(round()<3?1:round()<6?2:3):G.wave<4?0:G.wave<8?1:G.wave<13?2:3;
 const stageOf=w=>Math.min(4,Math.floor((w-1)/G.diff.every));
 const CS=66, MUZZLE=108;                                  // Kanone: Maßstab und Rohrlänge
 const cannon=()=>({x:W/2,y:groundY(W/2)-33});
@@ -623,7 +685,7 @@ function spawn(ch,dur){
 }
 function startGame(di){
   Snd.start(); Snd.play('ui'); G.diff=DIFFS[di]; store.set('diff',di);
-  Object.assign(G,{meteors:[],bullets:[],craters:[],later:[],nm:null,boss:null,score:0,lives:G.diff.lives,combo:0,charge:0,jam:0,gs:newStats(),wave:G.stage0*G.diff.every});
+  Object.assign(G,{meteors:[],bullets:[],craters:[],later:[],nm:null,boss:null,score:0,lives:G.diff.lives,combo:0,charge:0,jam:0,gs:newStats(),recent:[],wave:G.stage0*G.diff.every,wave0:G.stage0*G.diff.every});
   nextWave();
 }
 function nextWave(){
@@ -632,25 +694,36 @@ function nextWave(){
   let sub='Halte die Stellung';
   if(G.diff.course&&G.wave<=COURSE.length) sub=(G.wave===1?'Grundreihe: ':'Neu dabei: ')+[...COURSE[G.wave-1]].join(' ');
   else if(fresh) sub=st>0?'Neue Bedrohung: '+TIERS[st].name:'Kleinbuchstaben im Anflug';
-  G.banner={a:'WELLE '+G.wave,b:sub,col:TIERS[st].col,t:2.3,m:2.3};
+  G.bossI=0; G.bossN=bossCount(); if(bossMode()) sub=G.bossN+' Bosse im Anflug'+(sub==='Halte die Stellung'||st===0&&!G.diff.course?'':'. '+sub);
+  G.banner={a:unit().toUpperCase()+' '+(bossMode()?round():G.wave),b:sub,col:TIERS[st].col,t:2.3,m:2.3};
   G.count=Math.min(60,(G.diff.course?12:15)+G.wave*3); G.spawned=0; G.spawnT=0;
-  Snd.play('wave'); Snd.drive(.35);
+  Snd.play('wave'); Snd.theme(themeOf()); Snd.tension(0); Snd.drive(.35+.08*themeOf());
 }
 function pickWord(){
-  const st=stageOf(G.wave), len=clamp(3+Math.ceil(G.wave*.6),4,20);
-  if(st>=3&&Math.random()<.6) return pick(WORDS_SPECIAL);
-  let list=WORDS.map(w=>st>=2?w:w.toLowerCase());
-  if(st<2) { const ok=basePool(G.wave); list=list.filter(w=>[...w].every(c=>ok.includes(c))); }
-  list=list.filter(w=>w!==G.lastWord);
-  const near=Math.min(...list.map(w=>Math.abs(w.length-len)));
-  return G.lastWord=pick(list.filter(w=>Math.abs(w.length-len)<=near+1));
+  const st=stageOf(G.wave), len=clamp(3+Math.ceil(G.wave*(bossMode()?.7:.6)),4,20), fresh=l=>{ const f=l.filter(w=>!G.recent.includes(w.toLowerCase())); return f.length?f:l; };
+  let w;
+  if(st>=4&&Math.random()<.35) w=pick(fresh(WORDS_ALTGR));
+  else if(st>=3&&Math.random()<.6) w=pick(fresh(WORDS_SPECIAL));
+  else if(st===1&&Math.random()<.5) w=pick(fresh(WORDS_NUM));
+  else{
+    let list=WORDS.map(x=>st>=2?x:x.toLowerCase());
+    if(st<2){ const ok=basePool(G.wave); list=list.filter(x=>[...x].every(c=>ok.includes(c))); }
+    list=fresh(list); const near=Math.min(...list.map(x=>Math.abs(x.length-len))); w=pick(list.filter(x=>Math.abs(x.length-len)<=near+1));
+  }
+  G.recent.push(w.toLowerCase()); if(G.recent.length>24) G.recent.shift(); return w;
+}
+function bossTime(word,i){                                 // Sekunden, bis der Boss einschlägt
+  const D=G.diff,n=[...word].reduce((a,c)=>a+CHAR_TIME[tierOf(c)],0);
+  return Math.max(1.7+n*D.bossMin,(D.bossBase+n*D.bossPer)*D.bossDecay**(G.wave-1)*SERIES_SPEED**(i-1));
 }
 function startBoss(){
-  const word=pickWord(),D=G.diff;
-  G.boss={word,cells:[...word].map((ch,i)=>({ch,i,tier:tierOf(ch),x:0,y:-200,gone:false,locked:false})),idx:0,x:W/2,y:-190,t:0,grace:0,
-    dur:Math.max(3+word.length*.32,(D.bossBase+word.length*D.bossPer)*.975**(G.wave-1)),hurt:0};
-  G.phase='bossIn'; G.timer=2; G.banner={a:'BOSS',b:'Von links nach rechts, kein Fehler!',col:'#ff7a45',t:2,m:2};
-  Snd.play('bossIn'); Snd.drive(1);
+  const word=pickWord(),i=++G.bossI,N=G.bossN,T=i>1?1.15:bossMode()?1.5:2;
+  G.boss={word,cells:[...word].map((ch,i)=>({ch,i,tier:tierOf(ch),x:0,y:-200,gone:false,locked:false})),idx:0,x:W/2,y:-190,t:0,grace:0,dur:bossTime(word,i),hurt:0};
+  G.phase='bossIn'; G.timer=T; G.banner={a:N>1?'BOSS '+i+' VON '+N:'BOSS',b:i===1?'Von links nach rechts, kein Fehler!':i===N?'Der letzte dieser Serie':'Der nächste ist schneller',col:'#ff7a45',t:T,m:T};
+  Snd.play('bossIn',{rate:Math.max(.72,1-.05*(i-1)),vol:i>1?.8:1}); Snd.tension(i-1); Snd.drive(1);
+}
+function bossDone(){                                       // nächster Boss der Serie oder Ende der Welle
+  G.boss=null; if(G.bossI<G.bossN){ G.phase='bossGap'; G.timer=.75; } else endWave();
 }
 
 /* ---------- Eingabe ---------- */
@@ -770,7 +843,8 @@ function demo(dt){                                         // Vorführung hinter
 function flow(dt){
   const D=G.diff,b=G.boss;
   if(G.meteors.some(m=>!m.locked&&m.y>-18)||(G.phase==='boss'&&b&&b.idx<b.cells.length)){ G.ws.time+=dt; G.gs.time+=dt; }
-  if(G.phase==='intro'){ if((G.timer-=dt)<=0) G.phase='wave'; }
+  if(G.phase==='intro'){ if((G.timer-=dt)<=0){ if(bossMode()) return startBoss(); G.phase='wave'; } }
+  else if(G.phase==='bossGap'){ if((G.timer-=dt)<=0) return startBoss(); }
   else if(G.phase==='wave'){
     const fresh=G.wave>1&&(G.wave-1)%D.every===0?1.25:1, w=G.wave-1;
     if(G.spawned<G.count&&(G.spawnT-=dt)<=0){
@@ -784,23 +858,24 @@ function flow(dt){
   else if(G.phase==='clear'){ if((G.timer-=dt)<=0) showStats(); }
   if(b){
     b.t+=dt; b.hurt=Math.max(0,b.hurt-dt*2); const n=b.cells.length,cw=Math.min(70,(W-150)/n);
-    if(G.phase==='bossIn') b.y+=(150-b.y)*Math.min(1,dt*2.6);
+    if(G.phase==='bossIn') b.y+=(150-b.y)*Math.min(1,dt*(G.bossI>1?4.6:2.8));
     else if(G.phase==='boss') b.y+=(groundY(W/2)-60-150)/b.dur*dt*(b.idx>=n?.2:1);
     b.x=W/2+Math.sin(b.t*.7)*Math.max(0,Math.min(120,(W-n*cw-150)/2));
     b.cells.forEach((c,i)=>{ c.x=b.x+(i-(n-1)/2)*cw; c.y=b.y+Math.sin(b.t*2.1+i*.55)*5; if(c.doom!==undefined&&!c.gone&&(c.doom-=dt)<=0){ c.gone=true; destroy(c,true); } });
     if(G.phase==='boss'){
       if(b.cells.every(c=>c.gone)){
-        if(!b.dead){ b.dead=true; const pts=n*50*multi(); G.score+=pts; G.pops.push({x:b.x,y:b.y+70,s:'Boss besiegt +'+fmt(pts),l:1.8,col:'#ffc94d',big:1}); G.shake=calm?0:18; Snd.play('bossDie'); Snd.drive(.15);
+        if(!b.dead){ b.dead=true; const pts=n*50*multi(); G.score+=pts; G.pops.push({x:b.x,y:b.y+70,s:'Boss besiegt +'+fmt(pts),l:1.8,col:'#ffc94d',big:1}); G.shake=calm?0:18; Snd.play('bossDie'); if(G.bossI>=G.bossN) Snd.drive(.15);
           for(let i=0;i<Math.min(9,4+n/2);i++) G.later.push({t:i*.13,f:()=>firework(b.x+rnd(-.5,.5)*n*cw,b.y+rnd(-90,40),Math.min(4,1+Math.random()*4|0))}); }
-        if(!G.meteors.length&&!G.bullets.length) endWave();
+        if(!G.meteors.length&&!G.bullets.length) bossDone();
       }else if(b.y>groundY(W/2)-62&&b.idx<n){ b.dead=true; G.boss=null; for(let i=0;i<5;i++) firework(b.x+rnd(-.5,.5)*n*cw,b.y,2); for(const c of b.cells) if(!c.gone&&!c.locked) miss(c.ch);
-        G.bullets=G.bullets.filter(q=>q.o.i===undefined); G.meteors.length=0; damage(2,b.x); if(G.state==='play') endWave(); }
+        G.bullets=G.bullets.filter(q=>q.o.i===undefined); G.meteors.length=0; damage(bossMode()?1:2,b.x); if(G.state==='play') bossDone(); }
     }
   }
 }
 function endWave(){
+  Snd.tension(0);
   G.boss=null; G.phase='clear'; G.timer=2.1; Snd.play('clear',{delay:.6}); store.set('weak',G.weak); G.healed=false;
-  if(G.wave%5===0&&G.lives<G.diff.lives){ G.lives++; G.craters.shift(); G.healed=true; Snd.play('life',{delay:1.4}); }
+  if((bossMode()?round()%3:G.wave%5)===0&&G.lives<G.diff.lives){ G.lives++; G.craters.shift(); G.healed=true; Snd.play('life',{delay:1.4}); }
 }
 
 /* ============================================================
@@ -877,7 +952,7 @@ function drawHUD(){
   text(fmt(G.score),30,50,34,'#e8f1ff','left'); const m=multi();
   text('×'+m,30,84,24,m>1?'#ffc94d':'#7d8fb0','left'); text('Serie '+G.combo,74,83,18,'#9fb0cf','left');
   // Welle
-  text('Welle '+G.wave,W/2,40,22,'#c5d4ee'); const pr=G.phase==='wave'?(G.spawned-G.meteors.length)/G.count:G.phase==='intro'?0:1;
+  text(unit()+' '+(bossMode()?round():G.wave),W/2,40,22,'#c5d4ee'); if(G.bossI>0&&G.bossN>1&&G.phase!=='clear') text('Boss '+G.bossI+' von '+G.bossN,W-30,86,20,'#ff9a5c','right'); const pr=bossMode()?(G.phase==='clear'?1:Math.max(0,G.bossI-(G.phase==='bossGap'?0:1))/G.bossN):G.phase==='wave'?(G.spawned-G.meteors.length)/G.count:G.phase==='intro'?0:1;
   ctx.fillStyle='#2b3c61'; ctx.fillRect(W/2-80,52,160,4); ctx.fillStyle=TIERS[stageOf(G.wave)].col; ctx.fillRect(W/2-80,52,160*clamp(pr,0,1),4);
   // Leben
   for(let i=0;i<G.diff.lives;i++){ const x=W-44-i*40,y=42,on=i<G.lives; ctx.beginPath(); ctx.arc(x,y,13,0,TAU); ctx.fillStyle=on?'#3f9de0':'#141b2d'; ctx.fill(); ctx.lineWidth=2; ctx.strokeStyle=on?'#c5ecff':'#3a4866'; ctx.stroke(); if(on){ ctx.fillStyle='#8fe0a0'; ctx.beginPath(); ctx.ellipse(x-3,y-3,6,4,.5,0,TAU); ctx.fill(); } }
@@ -922,25 +997,25 @@ function show(id){ for(const s of document.querySelectorAll('.screen')) s.classL
 const acc=s=>s.hits+s.wrong?Math.round(s.hits/(s.hits+s.wrong)*100)+' %':'–', apm=s=>s.time>1?Math.round(s.hits/s.time*60):0;
 function keyEl(c){ const e=document.createElement('span'); e.className='key'; e.textContent=c; e.style.color=TIERS[tierOf(c)].col; return e; }
 function showStats(){
-  G.state='stats'; const s=G.ws; $('stTitle').textContent='Welle '+G.wave+' überstanden';
+  G.state='stats'; const s=G.ws; $('stTitle').textContent=unit()+' '+(bossMode()?round():G.wave)+' überstanden'; $('next').textContent='Nächste '+unit()+' (Enter)';
   const missN=Object.values(s.miss).reduce((a,b)=>a+b,0);
   $('stText').textContent=G.healed?'Die Rettungstrupps haben einen Krater gelöscht: ein Leben zurück.':!missN&&!s.wrong?'Makellos. Kein einziger Fehler.':fmt(G.score)+' Punkte insgesamt.';
   $('stApm').textContent=apm(s); $('stAcc').textContent=acc(s); $('stCombo').textContent=s.best;
   const w=$('stWeak'); w.textContent=''; const l=Object.entries(s.miss).sort((a,b)=>b[1]-a[1]).slice(0,6);
-  w.append(l.length?'Problemtasten, kommen jetzt öfter:':'Keine Problemtasten in dieser Welle.'); l.forEach(([c])=>w.append(keyEl(c)));
+  w.append(l.length?'Problemtasten, kommen jetzt öfter:':'Keine Problemtasten in dieser '+unit()+'.'); l.forEach(([c])=>w.append(keyEl(c)));
   Snd.drive(0); show('stats');
 }
 function gameOver(){
   G.state='over'; G.banner=null; store.set('weak',G.weak); Snd.play('over',{delay:.7}); Snd.drive(0);
   setTimeout(()=>{ if(G.state!=='over') return;
     if(!G.score){ showOver(-1); return; }
-    const l=store.get('hs.'+G.diff.id,[]); if(l.length<5||G.score>l[l.length-1].s) beginName(l.filter(x=>x.s>=G.score).length+1); else showOver(-1);
+    const l=store.get(hsKey(),[]); if(l.length<5||G.score>l[l.length-1].s) beginName(l.filter(x=>x.s>=G.score).length+1); else showOver(-1);
   },1900);
 }
 function showOver(place){
-  G.state='over'; G.nm=null; $('ovText').textContent=place>=0?'Platz '+(place+1)+' der Bestenliste ('+G.diff.name+').':G.diff.name+', gefallen in Welle '+G.wave+'.'; $('ovScore').textContent=fmt(G.score)+' Punkte';
+  G.state='over'; G.nm=null; $('ovText').textContent=place>=0?'Platz '+(place+1)+' der Bestenliste ('+G.diff.name+(bossMode()?', nur Bosse':'')+').':G.diff.name+', gefallen in '+unit()+' '+(bossMode()?round():G.wave)+'.'; $('ovScore').textContent=fmt(G.score)+' Punkte';
   $('ovApm').textContent=apm(G.gs); $('ovAcc').textContent=acc(G.gs); $('ovCombo').textContent=G.gs.best;
-  const o=$('ovList'); o.textContent=''; store.get('hs.'+G.diff.id,[]).forEach((x,i)=>{ const li=document.createElement('li'),a=document.createElement('span'),b=document.createElement('span'); if(i===place) li.className='me'; a.textContent=(i+1)+'. '+x.n; b.textContent=fmt(x.s); li.append(a,b); o.append(li); });
+  const o=$('ovList'); o.textContent=''; store.get(hsKey(),[]).forEach((x,i)=>{ const li=document.createElement('li'),a=document.createElement('span'),b=document.createElement('span'); if(i===place) li.className='me'; a.textContent=(i+1)+'. '+x.n; b.textContent=fmt(x.s); li.append(a,b); o.append(li); });
   show('over');
 }
 
@@ -964,7 +1039,7 @@ function nameKey(k){
   else if(k.length===1&&/[\p{L}\p{N} ._!&+-]/u.test(k)) shootLetter(k);
 }
 function finishName(){
-  G.nmDone=true; const n=G.nm.map(c=>c.ch).join('').trim(),key='hs.'+G.diff.id,l=store.get(key,[]),me={n,s:G.score,w:G.wave}; store.set('name',n);
+  G.nmDone=true; const n=G.nm.map(c=>c.ch).join('').trim(),key=hsKey(),l=store.get(key,[]),me={n,s:G.score,w:bossMode()?round():G.wave}; store.set('name',n);
   l.push(me); l.sort((a,b)=>b.s-a.s); const place=l.indexOf(me); store.set(key,l.slice(0,5)); Snd.play('clear');
   G.nm.forEach((c,i)=>{ if(c.ch!==' ') G.later.push({t:.45+i*.1,f:()=>{ firework(c.x,c.y-rnd(60,170),1+i%4); Snd.play('boom'+(1+i%3),{x:c.x,vol:.6}); }}); });
   G.later.push({t:2.6+G.nm.length*.1,f:()=>{ if(G.state==='name') showOver(place); }});
@@ -984,7 +1059,7 @@ function drawName(){
   for(const c of G.nm) if(c.ch!==' '){ if(GLX.ok) punch(c.x,c.y,32); glyph(c.ch,c.x,c.y,50,pale(TIERS[c.tier].col)); }
   const old=store.get('name',''); text(G.nmDone?'':n?'Enter trägt dich ein, Rücktaste löscht':'Schieß deinen Namen an den Himmel'+(old?'. Enter nimmt „'+old+'“':''),W/2,y+104,21,'#c5d4ee');
 }
-function toMenu(){ Object.assign(G,{state:'menu',phase:'',meteors:[],bullets:[],craters:[],later:[],nm:null,boss:null,banner:null,hint:null,aim:-Math.PI/2}); Snd.drive(0); renderScores(); show('menu'); }
+function toMenu(){ Object.assign(G,{state:'menu',phase:'',meteors:[],bullets:[],craters:[],later:[],nm:null,boss:null,banner:null,hint:null,aim:-Math.PI/2}); Snd.theme(0); Snd.tension(0); Snd.drive(0); renderScores(); show('menu'); }
 function pause(){ if(G.state==='play'){ G.state='pause'; show('pause'); } }
 function resume(){ if(G.state==='pause'){ show(null); G.state='play'; Snd.start(); } }
 function again(){ G.stage0=store.get('stage',0); startGame(DIFFS.indexOf(G.diff)); }
@@ -994,7 +1069,12 @@ DIFFS.forEach((d,i)=>{ const b=document.createElement('button'); b.className='le
 G.stage0=store.get('stage',0);
 ['a','1','A','#'].forEach((c,i)=>{ const b=document.createElement('button'); b.textContent=c; b.title=TIERS[i].name; b.setAttribute('aria-label',TIERS[i].name); b.style.setProperty('--c',TIERS[i].col); b.onclick=()=>{ G.stage0=i; store.set('stage',i); syncUI(); b.blur(); }; $('stages').append(b); });
 const stageName=document.createElement('span'); $('stages').append(stageName);
-function syncUI(){ [...$('stages').querySelectorAll('button')].forEach((b,i)=>b.setAttribute('aria-pressed',i===G.stage0)); stageName.textContent=TIERS[G.stage0].name;
+const HOW={wave:'Tippe die Zeichen, bevor sie einschlagen. Beim Boss zählt die Reihenfolge: von links nach rechts. Später kommen mehrere Bosse hintereinander.',
+  boss:'Nur Wörter, von links nach rechts getippt. Jede Runde bringt mindestens drei Bosse, jeder ist schneller als der vorige. Ein Einschlag kostet ein Leben.'};
+document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{ setMode(b.dataset.mode); b.blur(); });
+function setMode(m){ G.mode=m; store.set('mode',m); syncUI(); renderScores(); }
+function syncUI(){ document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===G.mode)); $('how').textContent=HOW[G.mode]+' Fehlerfreie Serien laden die Bombe auf der Leertaste. Esc: Pause, Alt+Enter: Vollbild, M: Modus wechseln.';
+  [...$('stages').querySelectorAll('button')].forEach((b,i)=>b.setAttribute('aria-pressed',i===G.stage0)); stageName.textContent=TIERS[G.stage0].name;
   document.querySelectorAll('[data-snd]').forEach(b=>{ const k=b.dataset.snd; b.setAttribute('aria-pressed',Snd.on[k]); b.textContent=(k==='sfx'?'Sound ':'Musik ')+(Snd.on[k]?'an':'aus'); }); }
 document.querySelectorAll('[data-snd]').forEach(b=>b.onclick=()=>{ Snd.toggle(b.dataset.snd); syncUI(); b.blur(); });
 // Vollbild: Esc bleibt dort die Pausentaste, wo der Browser es zulässt
@@ -1008,7 +1088,7 @@ async function toggleFS(){
 function onFS(){ const on=!!fsEl(); document.querySelectorAll('[data-fs]').forEach(b=>{ b.textContent=on?'Vollbild beenden':'Vollbild'; b.setAttribute('aria-pressed',on); }); if(!on&&!fsSelf) pause(); }
 document.addEventListener('fullscreenchange',onFS); document.addEventListener('webkitfullscreenchange',onFS);
 document.querySelectorAll('[data-fs]').forEach(b=>{ b.hidden=!(document.fullscreenEnabled||document.webkitFullscreenEnabled); b.onclick=()=>{ toggleFS(); b.blur(); }; });
-function renderScores(){ const r=$('scores'); r.textContent=''; const all=DIFFS.map(d=>store.get('hs.'+d.id,[])); r.hidden=!all.some(l=>l.length); all.forEach(l=>{ const o=document.createElement('ol'); l.slice(0,3).forEach((x,i)=>{ const li=document.createElement('li'),a=document.createElement('span'),b=document.createElement('span'); a.textContent=(i+1)+'. '+x.n; b.textContent=fmt(x.s); li.append(a,b); o.append(li); }); r.append(o); }); }
+function renderScores(){ const r=$('scores'); r.textContent=''; const all=DIFFS.map(d=>store.get(hsKey(d.id),[])); r.hidden=!all.some(l=>l.length); all.forEach(l=>{ const o=document.createElement('ol'); l.slice(0,3).forEach((x,i)=>{ const li=document.createElement('li'),a=document.createElement('span'),b=document.createElement('span'); a.textContent=(i+1)+'. '+x.n; b.textContent=fmt(x.s); li.append(a,b); o.append(li); }); r.append(o); }); }
 $('resume').onclick=resume; $('quit').onclick=toMenu; $('next').onclick=nextWave; $('again').onclick=again; $('toMenu').onclick=toMenu;
 
 addEventListener('keydown',e=>{
@@ -1024,6 +1104,7 @@ addEventListener('keydown',e=>{
   if(G.state==='play'){ if(e.key===' ') bomb(); else if(e.key.length===1) press(e.key); return; }
   if(e.key==='Enter'&&!onBtn&&performance.now()-shownAt>350){
     if(G.state==='pause') resume(); else if(G.state==='stats') nextWave(); else if(G.state==='over'&&$('over').classList.contains('on')) again(); else return; e.preventDefault(); return; }
+  if(G.state==='menu'&&e.key.toLowerCase()==='m') return setMode(bossMode()?'wave':'boss');
   if(G.state==='menu'&&'123'.includes(e.key)&&e.key.length===1) startGame(+e.key-1);
 });
 addEventListener('keyup',e=>{ if(e.getModifierState) G.caps=e.getModifierState('CapsLock'); if(e.key==='Alt') e.preventDefault(); });
